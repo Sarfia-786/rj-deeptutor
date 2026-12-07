@@ -1,0 +1,45 @@
+name: Standalone verification
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    env:
+      DEEPTUTOR_ENABLE_REMOTE_HUB: "false"
+      DEEPTUTOR_CHECK_UPDATES: "false"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Audit tracked source and Compose configuration
+        run: |
+          python scripts/check_standalone.py
+          docker compose -f compose.yaml config --quiet
+          docker compose -f docker-compose.yml config --quiet
+      - name: Verify the vendored install in a different checkout
+        run: |
+          mkdir -p "$RUNNER_TEMP/standalone-copy"
+          git archive HEAD | tar -x -C "$RUNNER_TEMP/standalone-copy"
+          cd "$RUNNER_TEMP/standalone-copy"
+          python -m venv .venv
+          source .venv/bin/activate
+          scripts/install_vendored.sh
+          python -m pip check
+          python -c 'import importlib.metadata as m, json, lightrag; from pathlib import Path; assert lightrag.__version__ == "1.5.7"; assert json.loads(m.distribution("lightrag-hku").read_text("direct_url.json"))["url"] == Path("vendor/LightRAG").resolve().as_uri()'
+      - name: Exercise release and skill hub network gates
+        run: |
+          pip install -r requirements/full.txt -r requirements/vendored.txt pytest pytest-asyncio
+          pytest -q -m "not integration" tests/core tests/config tests/test_packaging_metadata.py \
+            tests/services/config/test_runtime_settings.py tests/services/test_app_update.py \
+            tests/api/test_system_router.py tests/services/skill/test_skill_hub.py \
+            tests/api/test_skills_hub_router.py tests/services/rag/test_lightrag_pipeline.py
