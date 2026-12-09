@@ -1,5 +1,5 @@
 {
-  "fingerprint": "48efbc37f058cc60b7d3ff414af2172da2e8353553c71b47dee0d61f62d55068",
+  "fingerprint": "0b36ce32f408c347bccc16de35e5ac6417269f8c2ab55a00293f66ec8d9fc979",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -478,6 +478,32 @@
         "kind": "http",
         "methods": [
           "PUT"
+        ]
+      },
+      {
+        "path": "/checkout",
+        "name": "create_checkout",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/portal",
+        "name": "create_portal",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      }
+    ],
+    "deeptutor.api.routers.billing:webhook_router": [
+      {
+        "path": "/webhooks/stripe",
+        "name": "stripe_webhook",
+        "kind": "http",
+        "methods": [
+          "POST"
         ]
       }
     ],
