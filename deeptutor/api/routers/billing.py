@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
 from jwt import InvalidTokenError
 from pydantic import BaseModel, Field, SecretStr
@@ -23,9 +23,11 @@ from deeptutor.multi_user.plans import (
     set_user_plan,
 )
 from deeptutor.multi_user.usage_metering import current_usage
+from deeptutor.services.billing import stripe_client
 from deeptutor.services.billing.license_keys import LicenseConfigurationError, verify_license
 
 router = APIRouter()
+webhook_router = APIRouter()
 
 
 class UpdateUserPlanRequest(BaseModel):
@@ -152,3 +154,43 @@ async def update_admin_user_plan(user_id: str, body: UpdateUserPlanRequest) -> d
     )
     _, user_meta = record
     return resolve_user_entitlements(user_id, is_admin=user_meta.get("role") == "admin")
+
+
+class CheckoutRequest(BaseModel):
+    tier: Literal["pro", "team"]
+
+
+@router.post("/checkout")
+def create_checkout(body: CheckoutRequest):
+    try:
+        return stripe_client.checkout(get_current_user().id, body.tier)
+    except ValueError as exc:
+        raise HTTPException(409, detail=str(exc)) from exc
+    except stripe_client.BillingUnavailable as exc:
+        raise HTTPException(503, detail=str(exc)) from exc
+
+
+@router.post("/portal")
+def create_portal():
+    try:
+        return stripe_client.portal(get_current_user().id)
+    except LookupError as exc:
+        raise HTTPException(409, detail=str(exc)) from exc
+    except stripe_client.BillingUnavailable as exc:
+        raise HTTPException(503, detail=str(exc)) from exc
+
+
+@webhook_router.post("/webhooks/stripe")
+async def stripe_webhook(request: Request):
+    from starlette.concurrency import run_in_threadpool
+
+    try:
+        event = stripe_client.verify_event(
+            await request.body(), request.headers.get("stripe-signature", "")
+        )
+        await run_in_threadpool(stripe_client.apply_event, event)
+    except stripe_client.BillingUnavailable as exc:
+        raise HTTPException(503, detail=str(exc)) from exc
+    except (ValueError, KeyError, TypeError, OverflowError) as exc:
+        raise HTTPException(400, detail="Invalid Stripe webhook.") from exc
+    return {"received": True}
