@@ -1,5 +1,5 @@
 {
-  "fingerprint": "d58293dab8923e9dfb0004294f79cb2a97ad7244d3bc6528b9cc459c477a70df",
+  "fingerprint": "af1dcecc0789fbf83ef6fbf44750ffaa39f509792affd55c74b5fcd5dde8b5fd",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -420,6 +420,56 @@
         "kind": "http",
         "methods": [
           "GET"
+        ]
+      }
+    ],
+    "deeptutor.api.routers.billing:router": [
+      {
+        "path": "/plans",
+        "name": "get_billing_plans",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/me",
+        "name": "get_my_billing_plan",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/license/activate",
+        "name": "activate_license",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/entitlements/check",
+        "name": "check_entitlement",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/users/{user_id}/plan",
+        "name": "get_admin_user_plan",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/users/{user_id}/plan",
+        "name": "update_admin_user_plan",
+        "kind": "http",
+        "methods": [
+          "PUT"
         ]
       }
     ],
