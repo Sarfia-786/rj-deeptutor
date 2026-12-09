@@ -1,7 +1,7 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import BillingPanel from '@/features/billing/BillingPanel'
+import BillingPanel, { SidebarUsage } from '@/features/billing/BillingPanel'
 import { observeBillingResponses, upgradeEvent, upgradeReason } from '@/features/billing/events'
 import { requestJson } from '@/shared/api/client'
 
@@ -70,4 +70,12 @@ it('observes only billing errors, leaving the original response readable', async
     restore()
     window.removeEventListener(upgradeEvent, handler)
   }
+})
+
+
+it('links the sidebar meter to billing and shows the current daily allowance', async () => {
+  vi.mocked(requestJson).mockResolvedValue({ turns: { used: 3, limit: 5 } })
+  render(<SidebarUsage />)
+  expect(await screen.findByRole('link')).toHaveAttribute('href', '/settings/billing')
+  expect(screen.getByRole('progressbar', { name: 'Daily turns' })).toHaveAttribute('value', '3')
 })
