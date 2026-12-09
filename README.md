@@ -13,6 +13,8 @@ HOST_PORT_FRONTEND=8080 docker compose -f compose.yaml up --build -d
 
 Open `http://localhost:8080`. Omit `HOST_PORT_FRONTEND` to use 3782, or set it to a free port. The backend readiness endpoint is `http://localhost:8001/health/ready`. The app image is built from the checkout and installs LightRAG from `vendor/LightRAG`.
 
+For the stack with the sandbox runner, run `python scripts/docker_compose.py up --build -d`. The helper defaults to `docker-compose.yml` and reads host ports from `data/user/settings/`. Use `-f` or `COMPOSE_FILE` to select another stack. To sign in to OpenAI Codex from a container, follow the [temporary OAuth bridge instructions](docs-for-dev/CONTAINERIZATION.md#temporary-local-codex-oauth-bridge).
+
 ## Run from source
 
 Use Python 3.11–3.14 and Node.js 22 LTS. From the repository root:
