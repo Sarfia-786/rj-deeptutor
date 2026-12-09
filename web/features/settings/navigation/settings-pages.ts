@@ -10,7 +10,7 @@ import type { LucideIcon } from 'lucide-react'
 import type { SettingsAccess } from './settings-access'
 
 export const SETTINGS_PAGE_GROUPS: { label: string; keys: string[] }[] = [
-  { label: 'Personal', keys: ['general', 'workspace', 'data-migration', 'appearance', 'usage', 'billing'] },
+  { label: 'Personal', keys: ['general', 'workspace', 'data-migration', 'appearance', 'usage', 'billing', 'classrooms'] },
   {
     label: 'Models & services',
     keys: ['quick-setup', 'connections', 'llm', 'task-models', 'embedding', 'search', 'voice', 'multimodal'],
@@ -60,6 +60,7 @@ export function settingsPageFamily(key: string): string[] {
 }
 
 const extraPages: SettingsLeaf[] = [
+  { key: 'classrooms', label: 'Classrooms', blurb: 'Members, invitations and shared knowledge bases', icon: Settings2, href: '/settings/classrooms', tile: '' },
   { key: 'billing', label: 'Billing', blurb: 'Plans, usage and subscriptions', icon: BarChart3, href: '/settings/billing', tile: '' },
   {
     key: 'progress',
