@@ -1,5 +1,5 @@
 {
-  "fingerprint": "eb456e9382b0f4dcea266a9be90be1c51476bff0c0d7a066f7713f060a9c8795",
+  "fingerprint": "af1dcecc0789fbf83ef6fbf44750ffaa39f509792affd55c74b5fcd5dde8b5fd",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -438,6 +438,14 @@
         "kind": "http",
         "methods": [
           "GET"
+        ]
+      },
+      {
+        "path": "/license/activate",
+        "name": "activate_license",
+        "kind": "http",
+        "methods": [
+          "POST"
         ]
       },
       {

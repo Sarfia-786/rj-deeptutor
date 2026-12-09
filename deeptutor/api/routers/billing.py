@@ -6,10 +6,12 @@ from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from jwt import InvalidTokenError
+from pydantic import BaseModel, Field, SecretStr
 
 from deeptutor.api.routers.auth import require_admin
 from deeptutor.multi_user.audit import log_admin_action
+from deeptutor.multi_user.context import get_current_user
 from deeptutor.multi_user.identity import get_user_by_id
 from deeptutor.multi_user.plans import (
     PlanEntitlementError,
@@ -20,6 +22,7 @@ from deeptutor.multi_user.plans import (
     resolve_user_entitlements,
     set_user_plan,
 )
+from deeptutor.services.billing.license_keys import LicenseConfigurationError, verify_license
 
 router = APIRouter()
 
@@ -31,6 +34,10 @@ class UpdateUserPlanRequest(BaseModel):
     expires_at: str | None = Field(None, description="Optional ISO-8601 UTC expiration timestamp")
     seat_limit: int | None = Field(None, ge=1, description="Optional custom team seat cap")
     metadata: dict[str, Any] = Field(default_factory=dict)
+
+
+class ActivateLicenseRequest(BaseModel):
+    license_key: SecretStr
 
 
 class EntitlementCheckRequest(BaseModel):
@@ -48,6 +55,29 @@ async def get_billing_plans() -> dict[str, Any]:
 async def get_my_billing_plan() -> dict[str, Any]:
     """Return the current authenticated user's plan and effective entitlements."""
     return resolve_current_user_entitlements()
+
+
+@router.post("/license/activate")
+def activate_license(body: ActivateLicenseRequest) -> dict[str, Any]:
+    """Apply an offline license to the account in the request context."""
+    user = get_current_user()
+    try:
+        grant = verify_license(body.license_key.get_secret_value(), user.id)
+    except InvalidTokenError:
+        raise HTTPException(status_code=400, detail="Invalid or expired license key.") from None
+    except LicenseConfigurationError:
+        raise HTTPException(
+            status_code=503, detail="Offline license verification is unavailable."
+        ) from None
+
+    saved = set_user_plan(
+        user.id,
+        grant.tier,
+        source="license_key",
+        expires_at=grant.expires_at,
+        seat_limit=grant.seat_limit,
+    )
+    return {"plan": saved.to_dict()}
 
 
 @router.post("/entitlements/check")

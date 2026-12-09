@@ -2,7 +2,7 @@
 
 Zero-infrastructure monetization foundation for RJ DeepTutor:
 - Stores per-user plan records in ``data/system/plans.json`` with atomic writes
-  and cooperative thread locking.
+  and cooperative writer locking across processes.
 - Supports ``free``, ``pro``, and ``team`` tiers with deterministic capability
   and feature entitlement resolution.
 - Follows least-privilege degradation: unknown, canceled, or expired plans
@@ -18,7 +18,7 @@ import json
 import threading
 from typing import Any, Literal
 
-from deeptutor.services.file_io import atomic_write_text
+from deeptutor.services.file_io import atomic_write_text, interprocess_file_lock
 
 from .context import get_current_user
 from .paths import SYSTEM_ROOT, ensure_system_dirs
@@ -263,19 +263,21 @@ class UserPlanRecord:
         )
 
 
-def _load_plans_store() -> dict[str, dict[str, Any]]:
-    if not PLANS_FILE.exists():
-        return {}
+def _load_plans_store(*, for_update: bool = False) -> dict[str, dict[str, Any]]:
     try:
         data = json.loads(PLANS_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        users = data.get("users") if isinstance(data, dict) else None
+        if not isinstance(users, dict):
+            raise ValueError("Invalid plan store.")
+        if for_update and any(not isinstance(row, dict) for row in users.values()):
+            raise ValueError("Invalid plan record.")
+        return {str(k): v for k, v in users.items() if isinstance(v, dict)}
+    except FileNotFoundError:
         return {}
-    if not isinstance(data, dict):
+    except (OSError, ValueError) as exc:
+        if for_update:
+            raise OSError("Cannot update the existing plan store.") from exc
         return {}
-    users = data.get("users")
-    if not isinstance(users, dict):
-        return {}
-    return {str(k): v for k, v in users.items() if isinstance(v, dict)}
 
 
 def _save_plans_store(users: dict[str, dict[str, Any]]) -> None:
@@ -342,8 +344,8 @@ def set_user_plan(
         seat_limit=seat_limit,
         metadata=dict(metadata or {}),
     )
-    with _PLANS_LOCK:
-        users = _load_plans_store()
+    with _PLANS_LOCK, interprocess_file_lock(PLANS_FILE):
+        users = _load_plans_store(for_update=True)
         users[record.user_id] = record.to_dict()
         _save_plans_store(users)
     return record

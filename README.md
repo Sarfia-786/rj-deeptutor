@@ -34,6 +34,10 @@ For separate development processes, start the API with `deeptutor serve --host 1
 
 You can open the UI and check backend health without model credentials. Configure a chat model under Settings when you want to send messages. Configure an embedding model when you want to index documents.
 
+## Offline license activation
+
+Desktop and self-hosted installations can activate signed Pro and Team licenses through the billing API. See the [offline license setup and activation guide](docs-for-dev/OFFLINE_LICENSES.md).
+
 ## Optional network integrations
 
 Provider auth (`openai-codex` OAuth login; `github-copilot` GitHub device login; `codebuddy` validates CodeBuddy SDK auth and starts login when needed) is available through `deeptutor provider login`.
