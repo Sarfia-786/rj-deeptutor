@@ -1,3 +1,4 @@
+import { notifyUpgrade } from "@/features/billing/events";
 import type {
   ClientCommand,
   ServerEvent,
@@ -428,8 +429,9 @@ export class TurnRuntimeClient {
       return;
     }
     if (event.type === "protocol_error") {
+      if (event.error_code === "quota_exceeded") notifyUpgrade("quota_exceeded");
       if (!this.turnId &&
-          (event.error_code === "start_turn_rejected" || event.error_code === NO_LLM_ACCESS))
+          (event.error_code === "start_turn_rejected" || event.error_code === "quota_exceeded" || event.error_code === NO_LLM_ACCESS))
         this.finishCancellation(true);
       this.options.onDiagnostic?.(
         `turn protocol error; code=${event.error_code}; retryable=${String(event.retryable)}`,
