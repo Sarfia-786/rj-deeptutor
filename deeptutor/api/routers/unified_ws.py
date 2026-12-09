@@ -46,6 +46,7 @@ async def unified_websocket(ws: WebSocket) -> None:
     from deeptutor.api.routers.auth import ws_auth_failed, ws_require_auth
     from deeptutor.app.container import get_application_container
     from deeptutor.multi_user.context import reset_current_user
+    from deeptutor.multi_user.usage_metering import QuotaExceeded
 
     user_token = await ws_require_auth(ws)
     if user_token is ws_auth_failed:
@@ -234,6 +235,17 @@ async def unified_websocket(ws: WebSocket) -> None:
                         session_id=str(msg.get("session_id") or ""),
                     )
                     continue
+                except QuotaExceeded as exc:
+                    await safe_send(
+                        {
+                            **exc.payload,
+                            "type": "protocol_error",
+                            "error_code": "quota_exceeded",
+                            "session_id": str(msg.get("session_id") or ""),
+                            "retryable": False,
+                        }
+                    )
+                    continue
                 except (RuntimeError, WorkspaceError) as exc:
                     await send_error(
                         str(exc),
@@ -344,6 +356,17 @@ async def unified_websocket(ws: WebSocket) -> None:
                 overrides = msg.get("overrides") if isinstance(msg.get("overrides"), dict) else None
                 try:
                     _, turn = await turns.regenerate_last_turn(session_id, overrides=overrides)
+                except QuotaExceeded as exc:
+                    await safe_send(
+                        {
+                            **exc.payload,
+                            "type": "protocol_error",
+                            "error_code": "quota_exceeded",
+                            "session_id": str(msg.get("session_id") or ""),
+                            "retryable": False,
+                        }
+                    )
+                    continue
                 except (RuntimeError, WorkspaceError) as exc:
                     await send_error(
                         str(exc),

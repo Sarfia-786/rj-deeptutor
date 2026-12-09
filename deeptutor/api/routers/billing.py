@@ -22,6 +22,7 @@ from deeptutor.multi_user.plans import (
     resolve_user_entitlements,
     set_user_plan,
 )
+from deeptutor.multi_user.usage_metering import current_usage
 from deeptutor.services.billing.license_keys import LicenseConfigurationError, verify_license
 
 router = APIRouter()
@@ -49,6 +50,11 @@ class EntitlementCheckRequest(BaseModel):
 async def get_billing_plans() -> dict[str, Any]:
     """Return the available subscription plans and their limits."""
     return {"plans": list_plan_specs()}
+
+
+@router.get("/usage")
+def billing_usage() -> dict[str, Any]:
+    return current_usage()
 
 
 @router.get("/me")

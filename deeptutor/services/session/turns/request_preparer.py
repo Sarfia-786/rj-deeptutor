@@ -11,6 +11,7 @@ import uuid
 
 from deeptutor.core.stream import StreamEvent, StreamEventType
 from deeptutor.core.turn_request import TurnRequest
+from deeptutor.multi_user.usage_metering import refund_turn, reserve_turn
 from deeptutor.runtime.capability_routing import route_explicit_quiz_request
 from deeptutor.services.session.protocol import (
     SUBMISSION_ASSISTANT_FIELD,
@@ -821,8 +822,10 @@ class TurnRequestPreparer:
             )
             if lease is None:
                 raise ActiveTurnConflict("Session already has an active or recovering turn")
+        quota_receipt = None
         row_write: asyncio.Task[dict[str, Any]] | None = None
         try:
+            quota_receipt = reserve_turn()
             if not payload.get("preserve_session_preferences"):
                 await self.store.update_session_preferences(session["id"], preference_update)
             elif persist_llm_selection_only and preference_update.get("llm_selection"):
@@ -864,6 +867,7 @@ class TurnRequestPreparer:
 
             async def settle_admission() -> None:
                 try:
+                    refund_turn(quota_receipt)
                     if cancelled and row_write is not None:
                         abandoned = await row_write
                         if not abandoned.get(SUBMISSION_REPLAY_FIELD):
@@ -892,6 +896,7 @@ class TurnRequestPreparer:
                 logger.exception("Failed to settle turn admission after interruption")
             raise
         if turn.pop(SUBMISSION_REPLAY_FIELD, False):
+            refund_turn(quota_receipt)
             if lease is not None and self.coordinator is not None:
                 await self.coordinator.release_turn(lease)
             return session, turn

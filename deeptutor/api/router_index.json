@@ -1,5 +1,5 @@
 {
-  "fingerprint": "af1dcecc0789fbf83ef6fbf44750ffaa39f509792affd55c74b5fcd5dde8b5fd",
+  "fingerprint": "48efbc37f058cc60b7d3ff414af2172da2e8353553c71b47dee0d61f62d55068",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -427,6 +427,14 @@
       {
         "path": "/plans",
         "name": "get_billing_plans",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/usage",
+        "name": "billing_usage",
         "kind": "http",
         "methods": [
           "GET"
@@ -3225,6 +3233,14 @@
         "kind": "http",
         "methods": [
           "GET"
+        ]
+      },
+      {
+        "path": "/turns",
+        "name": "start_session_turn",
+        "kind": "http",
+        "methods": [
+          "POST"
         ]
       },
       {
