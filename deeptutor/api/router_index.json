@@ -1,5 +1,5 @@
 {
-  "fingerprint": "0b36ce32f408c347bccc16de35e5ac6417269f8c2ab55a00293f66ec8d9fc979",
+  "fingerprint": "4b8e2b21b183614f1b5cb1872ea80a2dd532d60770dcc856e9cf6b8f49551dc7",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -504,6 +504,16 @@
         "kind": "http",
         "methods": [
           "POST"
+        ]
+      }
+    ],
+    "deeptutor.api.routers.exports:router": [
+      {
+        "path": "/{source}/{key}",
+        "name": "download",
+        "kind": "http",
+        "methods": [
+          "GET"
         ]
       }
     ],
