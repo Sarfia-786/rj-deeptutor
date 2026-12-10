@@ -1,4 +1,8 @@
 {
+  "Classrooms": "クラスルーム",
+  "Members, invitations and shared knowledge bases": "メンバー、招待、共有ナレッジベース",
+  "Billing": "請求",
+  "Plans, usage and subscriptions": "プラン、使用状況、サブスクリプション",
   "Scheduled task": "スケジュールしたタスク",
   "{{task}} triggered": "{{task}}を開始しました",
   "Partially correct": "部分的に正解",

@@ -1,4 +1,8 @@
 {
+  "Classrooms": "Classes",
+  "Members, invitations and shared knowledge bases": "Membres, invitations et bases de connaissances partagées",
+  "Billing": "Facturation",
+  "Plans, usage and subscriptions": "Forfaits, utilisation et abonnements",
   "Scheduled task": "Tâche planifiée",
   "{{task}} triggered": "{{task}} déclenchée",
   "Your account changed. Reload settings before applying learning text.": "Votre compte a changé. Rechargez les paramètres avant d’appliquer les préférences de texte d’apprentissage.",

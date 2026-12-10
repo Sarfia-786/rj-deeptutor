@@ -1,4 +1,8 @@
 {
+  "Classrooms": "Класи",
+  "Members, invitations and shared knowledge bases": "Учасники, запрошення та спільні бази знань",
+  "Billing": "Оплата",
+  "Plans, usage and subscriptions": "Плани, використання та підписки",
   "Scheduled task": "Заплановане завдання",
   "{{task}} triggered": "{{task}} запущено",
   "Your account changed. Reload settings before applying learning text.": "Ваш обліковий запис змінився. Перезавантажте налаштування перед застосуванням параметрів навчального тексту.",

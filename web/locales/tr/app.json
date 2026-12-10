@@ -1,4 +1,8 @@
 {
+  "Classrooms": "Sınıflar",
+  "Members, invitations and shared knowledge bases": "Üyeler, davetler ve paylaşılan bilgi tabanları",
+  "Billing": "Faturalandırma",
+  "Plans, usage and subscriptions": "Planlar, kullanım ve abonelikler",
   "Scheduled task": "Zamanlanmış görev",
   "{{task}} triggered": "{{task}} başlatıldı",
   "Partially correct": "Kısmen doğru",
