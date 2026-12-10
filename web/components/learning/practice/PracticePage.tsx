@@ -1,5 +1,6 @@
 "use client";
 
+import { StudyExport } from "@/features/exports/StudyExport";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useTranslation } from "react-i18next";
@@ -118,6 +119,7 @@ function PracticeCollectionPage({ mode, initialImport }: { mode: "practice" | "l
         <PracticeSession ids={session} onClose={closeSession} backLabel={libraryOnly ? t("Back to library") : undefined} />
       ) : (
         <>
+          {libraryOnly && <StudyExport source="question-banks" sourceId="all" title={t("Question Bank")} />}
           {notice && (
             <div
               role="status"

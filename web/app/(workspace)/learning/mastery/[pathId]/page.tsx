@@ -1,5 +1,6 @@
 "use client";
 
+import { StudyExport } from "@/features/exports/StudyExport";
 import { PageBarSlot } from "@/components/layout/PageChrome";
 import { PageContainer, PAGE_DESCRIPTION_CLASS } from '@/components/layout/FeaturePage'
 import { scopedUrl } from "@/lib/workspace-scope";
@@ -445,6 +446,7 @@ export default function MasteryTopicPage() {
           </Link>
           {/* The goal's own actions go up to the page bar, top right. */}
           <PageBarSlot name="actions" className="ml-auto flex items-center gap-1">
+            <StudyExport source="mastery-paths" sourceId={pathId} title={displayName} />
             <button
               type="button"
               onClick={(event) => openEditor(event.currentTarget)}

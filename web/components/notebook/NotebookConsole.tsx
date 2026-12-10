@@ -1,5 +1,6 @@
 "use client";
 
+import { StudyExport } from "@/features/exports/StudyExport";
 import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -675,6 +676,7 @@ function NotebookDetail({
                   icon={Pencil}
                   onClick={() => setEditing(true)}
                 />
+                <StudyExport source="notebooks" sourceId={notebookId} title={name} />
                 <HeaderAction
                   label={t("Export as Markdown")}
                   icon={Download}
