@@ -16,14 +16,24 @@ import logging
 import time
 from typing import Any, List, Literal, Optional
 
-from fastapi import APIRouter, HTTPException, Query, Request, status
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, status
 from fastapi.responses import Response, StreamingResponse
-from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    SecretStr,
+    ValidationError,
+    field_validator,
+    model_validator,
+)
 
 logger = logging.getLogger(__name__)
 
+from deeptutor.api.routers.auth import require_signed_in
 from deeptutor.multi_user.context import get_current_user
 from deeptutor.multi_user.model_access import allowed_llm_options
+from deeptutor.services import byok
 from deeptutor.services.codebuddy_auth import get_codebuddy_auth_service
 from deeptutor.services.codex_auth import (
     CodexAuthError,
@@ -287,6 +297,35 @@ class ServicePreviewPayload(BaseModel):
     text: str = Field(default="", max_length=2000)
     audio: str = Field(default="", max_length=11184812)
     content_type: str = ""
+
+
+class PersonalProviderPayload(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    model: str = Field(min_length=1, max_length=200)
+    economy_model: str | None = Field(default=None, max_length=200)
+    keys: list[SecretStr] | None = Field(default=None, min_length=1, max_length=32)
+
+
+@router.get("/byok", dependencies=[Depends(require_signed_in)])
+def personal_providers():
+    return {"supported": list(byok.ENDPOINTS), "providers": byok.list_providers()}
+
+
+@router.put("/byok/{provider}", dependencies=[Depends(require_signed_in)])
+async def save_personal_provider(provider: str, request: Request):
+    # Validation errors must never echo a submitted credential in a 422 body.
+    try:
+        payload = PersonalProviderPayload.model_validate_json(await request.body())
+    except ValidationError:
+        raise HTTPException(422, "Invalid personal provider settings") from None
+    keys = [key.get_secret_value() for key in payload.keys] if payload.keys is not None else None
+    return byok.save(provider, payload.model, payload.economy_model, keys)
+
+
+@router.delete("/byok/{provider}", dependencies=[Depends(require_signed_in)], status_code=204)
+def delete_personal_provider(provider: str):
+    byok.remove(provider)
+    return Response(status_code=204)
 
 
 class CatalogPayload(BaseModel):
@@ -1904,7 +1943,10 @@ async def test_mineru_connection(payload: MinerUSettingsUpdate):
 async def get_llm_options():
     if not get_current_user().is_admin:
         return allowed_llm_options()
-    return list_llm_options(get_model_catalog_service().load())
+    options = list_llm_options(get_model_catalog_service().load())
+    personal = list_llm_options({"services": {"llm": {"profiles": byok.profiles()}}})
+    options["options"].extend(personal["options"])
+    return options
 
 
 @router.put("/catalog")

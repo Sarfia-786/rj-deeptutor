@@ -113,6 +113,10 @@ def build_chain_client(
     user can pick a non-default model in the composer). Reading the catalog's
     active model instead would silently run the turn on a different model.
     """
+    from deeptutor.services.byok import is_reference
+
+    if is_reference(template.api_key):
+        return build_openai_client(template)
     resolved_owner = owner_id or failover.current_owner()
     if candidates is None:
         primary = failover.Candidate(

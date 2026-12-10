@@ -20,7 +20,8 @@ from types import SimpleNamespace
 from typing import Any
 
 from deeptutor.services.config import load_system_settings
-from deeptutor.services.keypool import KeyPool, primary_api_key
+from deeptutor.services import byok
+from deeptutor.services.keypool import KeyPool, account_api_keys, primary_api_key
 from deeptutor.services.llm import get_token_limit_kwargs, supports_tools
 from deeptutor.services.llm.capabilities import catalog_capability_override
 from deeptutor.services.llm.exceptions import (
@@ -290,6 +291,19 @@ def build_openai_client(config: LLMClientConfig) -> Any:
     """
     from deeptutor.services.llm.metrics import instrument_client
 
+    owner_ref = ""
+    if byok.is_reference(config.api_key):
+        owner_ref = config.api_key
+        keys = byok.client_keys(
+            owner_ref, config.binding, config.base_url, config.model, config.extra_headers
+        )
+        # The personal pool supports the Chat Completions wire protocol. Its SDK
+        # clients take credentials as arguments, without changing process env.
+        config = replace(
+            config, api_key=keys, api_format="openai_chat", wire_api="chat_completions"
+        )
+    elif isinstance(config.api_key, list):
+        config = replace(config, api_key=account_api_keys(config.api_key))
     disable_ssl_verify = bool(load_system_settings()["disable_ssl_verify"])
     try:
         loop = asyncio.get_running_loop()
@@ -301,6 +315,8 @@ def build_openai_client(config: LLMClientConfig) -> Any:
         )
 
     key = _client_cache_key(config, loop, disable_ssl_verify)
+    if owner_ref:
+        key = (*key[:-1], owner_ref)
     with _agentic_client_pool_lock:
         cached = _agentic_client_pool.get(key)
         if cached is not None:

@@ -907,7 +907,13 @@ def _active_profile_and_model(
 def _collect_provider_pool(catalog: dict[str, Any]) -> dict[str, NormalizedProviderConfig]:
     providers: dict[str, NormalizedProviderConfig] = {}
     llm_profiles = catalog.get("services", {}).get("llm", {}).get("profiles", [])
+    from deeptutor.services.byok import is_reference
+
     for raw in llm_profiles:
+        # Personal choices carry no credentials and cannot supply defaults for
+        # a deployment profile that happens to use the same provider.
+        if is_reference(raw.get("id")):
+            continue
         profile = resolve_profile_provider(
             catalog, "llm", raw, next(iter(raw.get("models", [])), None)
         )
@@ -1005,6 +1011,13 @@ def resolve_llm_runtime_config(
         elif task.get("mode") == "inherit":
             service_name = "llm"
     selection = LLMSelection.from_payload(llm_selection)
+    if selection is not None:
+        from deeptutor.services import byok
+
+        if byok.is_reference(selection.profile_id):
+            personal = byok.resolve(selection.profile_id, selection.model_id)
+            personal.reasoning_effort = selection.reasoning_effort
+            return personal
     loaded = apply_llm_selection_to_catalog(loaded, selection)
 
     profile, model = _active_profile_and_model(loaded, catalog_service, service_name)

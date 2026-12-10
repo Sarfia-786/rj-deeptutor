@@ -72,3 +72,21 @@ successful invitation count, today's earned turns, and any prior receipt.
 the reward and its UTC deadline. Repeating the same redemption returns its
 original receipt. The receipt and both quota credits commit together in the
 local usage database.
+
+## Personal model providers
+
+Open Settings → Billing → Personal model providers, select OpenAI, OpenRouter,
+or Groq, and enter the provider's model identifier and your own API key.
+Select the saved model in the tutor's model picker. A Free account can use
+one key per provider. Pro, Team and admin accounts can add multiple keys and
+an optional economy model. Interactive turns use the primary model. Background
+tasks such as titles and hints use the economy model while the paid entitlement
+is active. The provider's existing round-robin and HTTP 429 retry logic handles
+the active keys.
+
+`GET /api/settings/byok` lists supported providers, model names and saved key
+counts. `PUT /api/settings/byok/{provider}` accepts `model`, optional
+`economy_model` and optional `keys`. Omitting keys preserves those already
+saved. `DELETE /api/settings/byok/{provider}` revokes that selection. Keys
+live in the owner's private secrets directory. Only a reference travels with
+the chat. New requests after a downgrade use the primary model and first key.

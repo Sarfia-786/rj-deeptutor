@@ -30,6 +30,7 @@ from __future__ import annotations
 
 from typing import Any
 
+from deeptutor.services.byok import profiles as byok_profiles
 from deeptutor.services.config.model_catalog import ModelCatalogService
 from deeptutor.services.model_selection.llm import declared_reasoning_levels
 
@@ -97,7 +98,7 @@ def personal_llm_rows() -> list[dict[str, Any]]:
     them a connect/disconnect card instead of a read-only assignment.
     """
     rows: list[dict[str, Any]] = []
-    for profile in _personal_catalog_profiles():
+    for profile in [*_personal_catalog_profiles(), *byok_profiles()]:
         profile_id = str(profile.get("id") or "")
         for model in profile.get("models", []) or []:
             if not isinstance(model, dict):
@@ -142,7 +143,7 @@ def merge_personal_llm_profiles(catalog: dict[str, Any]) -> dict[str, Any]:
     may not include. The owner's own profile is the authority inside their
     own scope; the token is resolved per owner regardless.
     """
-    personal = _personal_catalog_profiles()
+    personal = [*_personal_catalog_profiles(), *byok_profiles()]
     if not personal:
         return catalog
     personal_ids = {str(profile.get("id") or "") for profile in personal}
