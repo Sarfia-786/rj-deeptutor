@@ -50,11 +50,14 @@ const STATIC_ASSET =
 
 // Paths the auth gate must never block: the auth pages themselves, Next.js
 // internals, and public static assets (see STATIC_ASSET above).
+export const isPublicStudyPage = (path: string) => /^\/share\/[A-Za-z0-9_-]+\/?$/.test(path);
+
 export function isAuthExempt(pathname: string): boolean {
   return (
     pathname.startsWith(LOGIN_PATH) ||
     pathname.startsWith("/register") ||
     pathname === HANDOFF_PATH ||
+    isPublicStudyPage(pathname) ||
     pathname.startsWith("/_next") ||
     pathname.startsWith("/favicon") ||
     STATIC_ASSET.test(pathname)

@@ -1,5 +1,5 @@
 {
-  "fingerprint": "327431cc5be34a539942af7fbd3e5695aabb2fe0f8e148e16ad75f08cbdcd926",
+  "fingerprint": "90793cb6ac4da79ef3618caa0f9ff3b6e6174cc65fa780d9bf940b63b27a0d1a",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -631,7 +631,51 @@
         ]
       }
     ],
+    "deeptutor.api.routers.public_shares:router": [
+      {
+        "path": "/preview",
+        "name": "preview",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "",
+        "name": "publish",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "",
+        "name": "list_owned",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/{token}",
+        "name": "revoke",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      }
+    ],
     "deeptutor.api.routers.question:router": [],
+    "deeptutor.api.routers.public_shares:public_router": [
+      {
+        "path": "/{token}",
+        "name": "read_public",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      }
+    ],
     "deeptutor.api.routers.knowledge:router": [
       {
         "path": "/knowledge-bases/health",
