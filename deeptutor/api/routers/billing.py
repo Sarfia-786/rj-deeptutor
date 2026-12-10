@@ -9,7 +9,8 @@ from fastapi.responses import JSONResponse
 from jwt import InvalidTokenError
 from pydantic import BaseModel, Field, SecretStr
 
-from deeptutor.api.routers.auth import require_admin
+from deeptutor.api.routers.auth import require_admin, require_signed_in
+from deeptutor.multi_user import referrals
 from deeptutor.multi_user.audit import log_admin_action
 from deeptutor.multi_user.context import get_current_user
 from deeptutor.multi_user.identity import get_user_by_id
@@ -46,6 +47,20 @@ class ActivateLicenseRequest(BaseModel):
 class EntitlementCheckRequest(BaseModel):
     feature: str | None = Field(None, description="Feature key to check (e.g., pro_exports)")
     capability: str | None = Field(None, description="Capability name to check (e.g., deep_solve)")
+
+
+class RedeemReferralRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=64)
+
+
+@router.get("/referral", dependencies=[Depends(require_signed_in)])
+def referral_summary():
+    return referrals.summary()
+
+
+@router.post("/referral/redeem", dependencies=[Depends(require_signed_in)])
+def redeem_referral(body: RedeemReferralRequest):
+    return referrals.redeem(body.code)
 
 
 @router.get("/plans")

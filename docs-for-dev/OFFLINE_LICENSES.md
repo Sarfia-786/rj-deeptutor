@@ -57,3 +57,18 @@ An authenticated account can post `{"tier":"pro"}` or `{"tier":"team"}` to `/api
 A Team account can create a classroom under **Settings → Classrooms** and invite instructors or members. The owner sponsors the seats, so learners can join with their existing accounts. Seats are pooled across the owner's classrooms. The owner counts once, each enrolled account counts once, and each unused invitation reserves one seat. Revoking an invitation or reaching its seven-day expiry releases the reservation. A Team license with a custom seat count uses that limit.
 
 Owners and instructors can share documents from a locally managed knowledge base in their account library. Members can list and download shared documents. Removing the member revokes future downloads. Removing an instructor also revokes that instructor's shares and outstanding invitations. Classroom membership, invitations and share references are stored in `data/system/classrooms.sqlite3`.
+
+## Referral rewards
+
+Signed-in learners can share the code shown under Settings → Billing. Redeeming a
+friend's code before the first tutor turn gives each account five extra turns
+through midnight UTC. A successful sponsor can keep inviting learners but can
+no longer redeem someone else's code. Renewals, plan tiers and seat limits keep
+their usual billing rules.
+
+`GET /api/billing/referral` returns the account's reusable code, eligibility,
+successful invitation count, today's earned turns, and any prior receipt.
+`POST /api/billing/referral/redeem` accepts `{"code": "..."}` and returns
+the reward and its UTC deadline. Repeating the same redemption returns its
+original receipt. The receipt and both quota credits commit together in the
+local usage database.

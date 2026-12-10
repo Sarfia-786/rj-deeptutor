@@ -4,7 +4,8 @@ import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { requestJson } from '@/shared/api/client'
-import { upgradeEvent } from './events'
+import { ReferralRewards } from './ReferralRewards'
+import { upgradeEvent, usageChangedEvent } from './events'
 
 type Meter = { used: number; limit: number | null }
 type Usage = {
@@ -49,12 +50,14 @@ function useUsage() {
     const timer = window.setInterval(refresh, 30000)
     window.addEventListener('focus', refresh)
     window.addEventListener(upgradeEvent, refresh)
+    window.addEventListener(usageChangedEvent, refresh)
     document.addEventListener('visibilitychange', refresh)
     return () => {
       controller.abort()
       window.clearInterval(timer)
       window.removeEventListener('focus', refresh)
       window.removeEventListener(upgradeEvent, refresh)
+      window.removeEventListener(usageChangedEvent, refresh)
       document.removeEventListener('visibilitychange', refresh)
     }
   }, [])
@@ -232,6 +235,7 @@ export default function BillingPanel() {
           </table>
         </div>
       )}
+      <ReferralRewards />
       {managesStripe && (
         <button
           className="rounded-md border border-[var(--border)] px-3 py-2"
