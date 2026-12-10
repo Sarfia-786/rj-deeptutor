@@ -51,3 +51,9 @@ A successful response contains the persisted `plan` with `source` set to `licens
 For hosted billing, set `DEEPTUTOR_STRIPE_SECRET_KEY`, `DEEPTUTOR_STRIPE_WEBHOOK_SECRET`, `DEEPTUTOR_STRIPE_PRO_PRICE_ID`, `DEEPTUTOR_STRIPE_TEAM_PRICE_ID`, and `DEEPTUTOR_STRIPE_APP_URL` in the API process. Use recurring prices and the public origin of the web app. Enable the customer portal in Stripe. Configure the signed webhook destination to deliver `checkout.session.completed`, `customer.subscription.updated`, and `customer.subscription.deleted` to `/api/billing/webhooks/stripe`.
 
 An authenticated account can post `{"tier":"pro"}` or `{"tier":"team"}` to `/api/billing/checkout` and open the returned `url`. After Stripe links the customer, `POST /api/billing/portal` returns its management URL. The webhook stores event receipts and customer associations locally in `data/system/stripe.sqlite3`.
+
+## Classroom seats
+
+A Team account can create a classroom under **Settings → Classrooms** and invite instructors or members. The owner sponsors the seats, so learners can join with their existing accounts. Seats are pooled across the owner's classrooms. The owner counts once, each enrolled account counts once, and each unused invitation reserves one seat. Revoking an invitation or reaching its seven-day expiry releases the reservation. A Team license with a custom seat count uses that limit.
+
+Owners and instructors can share documents from a locally managed knowledge base in their account library. Members can list and download shared documents. Removing the member revokes future downloads. Removing an instructor also revokes that instructor's shares and outstanding invitations. Classroom membership, invitations and share references are stored in `data/system/classrooms.sqlite3`.

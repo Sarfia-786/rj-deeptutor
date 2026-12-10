@@ -91,6 +91,17 @@
       "order": 569
     },
     {
+      "reference": "deeptutor.api.routers.workspaces:router",
+      "options": {
+        "prefix": "/api/team-workspaces",
+        "tags": [
+          "team-workspaces"
+        ]
+      },
+      "auth": "authenticated",
+      "order": 570
+    },
+    {
       "reference": "deeptutor.api.routers.file_preview:router",
       "options": {
         "prefix": "/api/file-preview",

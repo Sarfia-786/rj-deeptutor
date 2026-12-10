@@ -1,5 +1,5 @@
 {
-  "fingerprint": "4b8e2b21b183614f1b5cb1872ea80a2dd532d60770dcc856e9cf6b8f49551dc7",
+  "fingerprint": "327431cc5be34a539942af7fbd3e5695aabb2fe0f8e148e16ad75f08cbdcd926",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -510,6 +510,120 @@
     "deeptutor.api.routers.exports:router": [
       {
         "path": "/{source}/{key}",
+        "name": "download",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      }
+    ],
+    "deeptutor.api.routers.workspaces:router": [
+      {
+        "path": "",
+        "name": "list_classrooms",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "",
+        "name": "create_classroom",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/join",
+        "name": "join",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/{room}",
+        "name": "overview",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/{room}",
+        "name": "rename",
+        "kind": "http",
+        "methods": [
+          "PATCH"
+        ]
+      },
+      {
+        "path": "/{room}",
+        "name": "remove",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      },
+      {
+        "path": "/{room}/invites",
+        "name": "create_invite",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/{room}/invites/{key}",
+        "name": "revoke_invite",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      },
+      {
+        "path": "/{room}/members/{account}",
+        "name": "change_role",
+        "kind": "http",
+        "methods": [
+          "PATCH"
+        ]
+      },
+      {
+        "path": "/{room}/members/{account}",
+        "name": "remove_member",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      },
+      {
+        "path": "/{room}/shares",
+        "name": "share_library",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/{room}/shares/{key}",
+        "name": "unshare",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      },
+      {
+        "path": "/{room}/shares/{key}/documents",
+        "name": "documents",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/{room}/shares/{key}/file",
         "name": "download",
         "kind": "http",
         "methods": [
