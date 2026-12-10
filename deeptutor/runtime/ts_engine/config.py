@@ -9,9 +9,8 @@ from deeptutor.services.provider_registry import effective_backend, find_by_name
 
 
 def compatibility_reason(config: Any) -> str:
-    from deeptutor.services.provider_registry import wire_api_for_provider
-
     from deeptutor.services.byok import is_reference
+    from deeptutor.services.provider_registry import wire_api_for_provider
 
     if is_reference(config.api_key):
         return "account-owned provider credentials"

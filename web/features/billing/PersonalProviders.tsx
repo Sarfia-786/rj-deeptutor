@@ -91,38 +91,78 @@ function ProviderForm() {
     <section className="grid gap-3">
       <h3 className="font-semibold">{t('Personal model providers')}</h3>
       {inventory && (
-        <form onSubmit={e => { e.preventDefault(); void save(false) }}>
+        <form
+          onSubmit={e => {
+            e.preventDefault()
+            void save(false)
+          }}
+        >
           <fieldset disabled={busy} className="grid gap-2">
-            <label>{t('Provider')}{' '}
+            <label>
+              {t('Provider')}{' '}
               <select value={provider} onChange={e => select(e.target.value, inventory)}>
-                {inventory.supported.map(name => <option key={name}>{name}</option>)}
+                {inventory.supported.map(name => (
+                  <option key={name}>{name}</option>
+                ))}
               </select>
             </label>
-            <label>{t('Primary chat model')}{' '}
-              <input required maxLength={200} value={model} onChange={e => setModel(e.target.value)} />
+            <label>
+              {t('Primary chat model')}{' '}
+              <input
+                required
+                maxLength={200}
+                value={model}
+                onChange={e => setModel(e.target.value)}
+              />
             </label>
-            <label>{t('Economy model for background tasks (Pro or Team)')}{' '}
+            <label>
+              {t('Economy model for background tasks (Pro or Team)')}{' '}
               <input maxLength={200} value={economy} onChange={e => setEconomy(e.target.value)} />
             </label>
             {keys.map((key, i) => (
-              <label key={i}>{t('API key')} {i + 1}{' '}
-                <input type="password" autoComplete="new-password" maxLength={4096} value={key}
-                  onChange={e => setKeys(keys.map((value, j) => j === i ? e.target.value : value))} />
+              <label key={i}>
+                {t('API key')} {i + 1}{' '}
+                <input
+                  type="password"
+                  autoComplete="new-password"
+                  maxLength={4096}
+                  value={key}
+                  onChange={e =>
+                    setKeys(keys.map((value, j) => (j === i ? e.target.value : value)))
+                  }
+                />
               </label>
             ))}
-            <button type="button" disabled={keys.length >= 32}
-              onClick={() => setKeys([...keys, ''])}>{t('Add another API key')}</button>
-            {existing && <p>{t('Saved keys')}: {existing.key_count}. {t('Leave blank to keep them.')}</p>}
+            <button
+              type="button"
+              disabled={keys.length >= 32}
+              onClick={() => setKeys([...keys, ''])}
+            >
+              {t('Add another API key')}
+            </button>
+            {existing && (
+              <p>
+                {t('Saved keys')}: {existing.key_count}. {t('Leave blank to keep them.')}
+              </p>
+            )}
             <div className="flex gap-3">
-              <button disabled={!model.trim() || (!keys.some(key => key.trim()) && !existing)}>{t('Save provider')}</button>
-              {existing && <button type="button" onClick={() => void save(true)}>{t('Remove provider')}</button>}
+              <button disabled={!model.trim() || (!keys.some(key => key.trim()) && !existing)}>
+                {t('Save provider')}
+              </button>
+              {existing && (
+                <button type="button" onClick={() => void save(true)}>
+                  {t('Remove provider')}
+                </button>
+              )}
             </div>
           </fieldset>
         </form>
       )}
-      {error && <p role="alert">{error}{' '}
-        {!inventory && <button onClick={() => refresh(n => n + 1)}>{t('Retry')}</button>}
-      </p>}
+      {error && (
+        <p role="alert">
+          {error} {!inventory && <button onClick={() => refresh(n => n + 1)}>{t('Retry')}</button>}
+        </p>
+      )}
     </section>
   )
 }

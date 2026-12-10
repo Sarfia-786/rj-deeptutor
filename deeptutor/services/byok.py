@@ -62,7 +62,12 @@ def save(provider, model, economy_model, keys):
     if not model:
         raise AccessError(400, "A primary model is required")
     if keys is not None:
-        if any(len(key) > 4096 or not key.strip() or not key.strip().isascii()\n               or not key.strip().isprintable() for key in keys):\n            raise AccessError(400, "Invalid provider credential")\n        keys = list(dict.fromkeys(keys))
+        keys = [key.strip() for key in keys]
+        if any(
+            not key or len(key) > 4096 or not key.isascii() or not key.isprintable() for key in keys
+        ):
+            raise AccessError(400, "Invalid provider credential")
+        keys = list(dict.fromkeys(keys))
     path = _path(writing=True)
     with interprocess_file_lock(path):
         rows = _load(path)

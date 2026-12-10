@@ -70,7 +70,8 @@ def test_paid_rotation_selection_and_background_scope(as_user, tier, role):
             assert config.api_key == ref and config.model == "large"
             assert [candidate.config for candidate in chain_from_config(config)] == [config]
             assert byok.client_keys(ref, "groq", config.effective_url, config.model) == [
-                "test-a", "test-b"
+                "test-a",
+                "test-b",
             ]
             with task_llm_scope(TaskKind.SESSION_TITLE) as task:
                 assert task.model == "small" and task.api_key == ref
@@ -122,12 +123,15 @@ def test_concurrent_provider_edits_are_independent(as_user):
 
 @pytest.mark.asyncio
 async def test_actual_provider_retries_429_and_rechecks_cached_pool(as_user, monkeypatch):
+    from deeptutor.services.llm.provider_core import openai_compat_provider
     from deeptutor.services.llm.provider_factory import get_runtime_provider
     from deeptutor.services.model_selection.runtime import llm_config_from_resolved
 
     class RateLimited(Exception):
         status_code = 429
 
+    # Only the SDK transport is stubbed. Exercise the live client factory and real key pool.
+    monkeypatch.setattr(openai_compat_provider, "AsyncOpenAI", lambda **kwargs: object())
     attempts = []
 
     async def transport(**kwargs):
