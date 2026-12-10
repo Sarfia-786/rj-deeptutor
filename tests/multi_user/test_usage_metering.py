@@ -20,13 +20,17 @@ def usage_environment(mu_isolated_root, monkeypatch):
 
 def test_utc_rollover_and_refund(as_user, monkeypatch):
     with as_user("student"):
-        monkeypatch.setattr(meter, "utc_usage_window", lambda: ("2026-12-09", "2026-12-10T00:00:00Z"))
+        monkeypatch.setattr(
+            meter, "utc_usage_window", lambda: ("2026-12-09", "2026-12-10T00:00:00Z")
+        )
         old = meter.reserve_turn()
         meter.reserve_turn()
         with pytest.raises(meter.QuotaExceeded) as blocked:
             meter.reserve_turn()
         assert blocked.value.payload["reset_at"] == "2026-12-10T00:00:00Z"
-        monkeypatch.setattr(meter, "utc_usage_window", lambda: ("2026-12-10", "2026-12-11T00:00:00Z"))
+        monkeypatch.setattr(
+            meter, "utc_usage_window", lambda: ("2026-12-10", "2026-12-11T00:00:00Z")
+        )
         assert meter.current_usage()["turns"]["used"] == 0
         meter.reserve_turn()
         meter.refund_turn(old)

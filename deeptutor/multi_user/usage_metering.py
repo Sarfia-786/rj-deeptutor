@@ -15,7 +15,6 @@ from deeptutor.multi_user.plans import (
 )
 from deeptutor.services.file_io import interprocess_file_lock
 
-
 REFERRAL_BONUS = "referral_bonus_turns"
 
 
