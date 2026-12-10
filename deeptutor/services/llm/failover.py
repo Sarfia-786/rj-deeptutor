@@ -250,7 +250,11 @@ def chain_from_config(config: Any, owner_id: str = "anonymous") -> list[Candidat
         str(getattr(config, "model", "model")),
         config,
     )
+    from deeptutor.services.byok import is_reference
+
     candidates = [primary]
+    if is_reference(getattr(config, "api_key", None)):
+        return candidates
     for entry in configured_fallbacks():
         try:
             resolved = resolve_llm_config_for_selection(

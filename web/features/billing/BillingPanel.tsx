@@ -4,6 +4,7 @@ import Link from 'next/link'
 import { useState, useEffect } from 'react'
 import { useTranslation } from 'react-i18next'
 import { requestJson } from '@/shared/api/client'
+import { PersonalProviders } from './PersonalProviders'
 import { ReferralRewards } from './ReferralRewards'
 import { upgradeEvent, usageChangedEvent } from './events'
 
@@ -236,6 +237,7 @@ export default function BillingPanel() {
         </div>
       )}
       <ReferralRewards />
+      <PersonalProviders />
       {managesStripe && (
         <button
           className="rounded-md border border-[var(--border)] px-3 py-2"

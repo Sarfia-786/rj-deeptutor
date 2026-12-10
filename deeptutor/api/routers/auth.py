@@ -695,6 +695,9 @@ _LEARNER_SETTINGS_WRITE_ROUTES = frozenset(
         # caller's OWN workspace (interface.json) — saving theme/language is
         # safe for learning accounts.
         ("PUT", "/api/settings/ui"),
+        ("GET", "/api/settings/byok"),
+        ("PUT", "/api/settings/byok/{provider}"),
+        ("DELETE", "/api/settings/byok/{provider}"),
         *_PERSONAL_PAGE_ROUTES,
         # Per-user settings draft document. Applying a draft to the runtime
         # catalog stays admin-gated in the endpoint itself.

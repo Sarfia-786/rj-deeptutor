@@ -1,5 +1,5 @@
 {
-  "fingerprint": "72b069d243f39acae604bc6dc53c757d31080fd0396ab4ccadba1c8e58389001",
+  "fingerprint": "4983e9395ad0c29a7997a01c268ff7bfd42ffc08ff7bfb874e088af80730e3eb",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -3813,6 +3813,30 @@
       }
     ],
     "deeptutor.api.routers.settings:router": [
+      {
+        "path": "/byok",
+        "name": "personal_providers",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/byok/{provider}",
+        "name": "save_personal_provider",
+        "kind": "http",
+        "methods": [
+          "PUT"
+        ]
+      },
+      {
+        "path": "/byok/{provider}",
+        "name": "delete_personal_provider",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      },
       {
         "path": "",
         "name": "get_settings",
