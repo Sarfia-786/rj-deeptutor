@@ -396,7 +396,9 @@ from deeptutor.multi_user.usage_metering import QuotaExceeded
 
 @app.exception_handler(PlanEntitlementError)
 async def plan_entitlement_handler(request: Request, exc: PlanEntitlementError):
-    return JSONResponse(status_code=402, content={"upgrade_url": "/settings/billing", **exc.to_payload()})
+    return JSONResponse(
+        status_code=402, content={"upgrade_url": "/settings/billing", **exc.to_payload()}
+    )
 
 
 @app.exception_handler(QuotaExceeded)
