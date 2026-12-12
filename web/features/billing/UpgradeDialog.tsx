@@ -1,9 +1,11 @@
 'use client'
+import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import Modal from '@/components/common/Modal'
-import BillingPanel from './BillingPanel'
 import { observeBillingResponses, upgradeEvent, type UpgradeReason } from './events'
+
+const BillingPanel = dynamic(() => import('./BillingPanel'))
 
 export default function UpgradeDialog() {
   const { t } = useTranslation()

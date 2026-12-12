@@ -33,9 +33,9 @@ import { useTranslation } from "react-i18next";
 
 import { ChatMessageList } from "@/features/chat/messages";
 import { buildSessionActivity } from "@/components/chat/home/SessionActivityPanel";
-import SessionViewerPanel, {
+import LazySessionViewerPanel, {
   type SessionViewerPanelHandle,
-} from "@/components/chat/home/SessionViewerPanel";
+} from "@/components/chat/home/LazySessionViewerPanel";
 import { ChatViewerBridges } from "@/components/chat/home/ChatViewerBridges";
 import {
   type MessageAttachment,
@@ -124,10 +124,7 @@ export function ReadingCompanion({
   const [viewerOpen, setViewerOpen] = useState(false);
   const viewerPanelRef = useRef<SessionViewerPanelHandle | null>(null);
 
-  // Attachment cards were rendered without a click handler here, so a
-  // generated file or image in the transcript simply did nothing when
-  // clicked. The viewer panel below is already mounted; this opens the
-  // attachment in it, the same way chat does.
+  // The same lazy viewer as chat queues the first click until its panel loads.
   const handlePreviewMessageAttachment = useCallback(
     (attachment: MessageAttachment) => {
       viewerPanelRef.current?.openFileTab(attachment);
@@ -502,7 +499,7 @@ export function ReadingCompanion({
       {/* Fixed right-hand drawer, the same component /chat opens. It overlays
           the companion rather than squeezing it: at this width a third column
           would leave nothing readable. */}
-      <SessionViewerPanel
+      <LazySessionViewerPanel
         ref={viewerPanelRef}
         open={viewerOpen}
         sessionId={state.sessionId}
