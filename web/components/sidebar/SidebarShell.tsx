@@ -1,6 +1,6 @@
 "use client";
 
-import { SidebarUsage } from "@/features/billing/BillingPanel";
+import { SidebarUsage } from "@/features/billing/UsageMeter";
 import { APP_NAME } from "@/lib/app-brand";
 import { navigateTask } from "@/lib/workspace-scope";
 import Image from "next/image";

@@ -1,7 +1,9 @@
 import React from 'react'
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
-import BillingPanel, { SidebarUsage } from '@/features/billing/BillingPanel'
+import BillingPanel from '@/features/billing/BillingPanel'
+import { SidebarUsage } from '@/features/billing/UsageMeter'
+import UpgradeDialog from '@/features/billing/UpgradeDialog'
 import { observeBillingResponses, upgradeEvent, upgradeReason } from '@/features/billing/events'
 import { requestJson } from '@/shared/api/client'
 
@@ -72,6 +74,22 @@ it('observes only billing errors, leaving the original response readable', async
   }
 })
 
+it('loads the upgrade panel only after a quota event and closes on Escape', async () => {
+  vi.mocked(requestJson).mockReset().mockImplementation(async url => {
+    if (url === '/api/billing/plans') {
+      return { plans: [{ tier: 'free', display_name: 'Free', monthly_price_usd: 0 }] }
+    }
+    if (url === '/api/billing/me') return { plan: { source: 'default', metadata: {} } }
+    throw new Error('offline')
+  })
+  render(<UpgradeDialog />)
+  expect(requestJson).not.toHaveBeenCalled()
+  fireEvent(window, new CustomEvent(upgradeEvent, { detail: 'quota_exceeded' }))
+  const dialog = screen.getByRole('dialog', { name: 'Plan limit reached' })
+  expect(await within(dialog).findByRole('table')).toHaveTextContent('Free')
+  fireEvent.keyDown(dialog, { key: 'Escape' })
+  expect(screen.queryByRole('dialog')).toBeNull()
+})
 
 it('links the sidebar meter to billing and shows the current daily allowance', async () => {
   vi.mocked(requestJson).mockResolvedValue({ turns: { used: 3, limit: 5 } })

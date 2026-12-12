@@ -12,7 +12,7 @@ const fixture = vi.hoisted(() => ({
 }));
 
 // Billing has its own API-backed component tests. Keep sidebar navigation isolated.
-vi.mock("@/features/billing/BillingPanel", () => ({ SidebarUsage: () => null }));
+vi.mock("@/features/billing/UsageMeter", () => ({ SidebarUsage: () => null }));
 
 vi.mock("@/hooks/useAuthStatus", () => ({
   useAuthStatus: () => ({

@@ -4,7 +4,7 @@
 // dev (frozen at 3cbecb2). Do not evolve this copy; the modern shell lives
 // in components/sidebar/SidebarShell.tsx.
 
-import { SidebarUsage } from "@/features/billing/BillingPanel";
+import { SidebarUsage } from "@/features/billing/UsageMeter";
 import { APP_NAME } from "@/lib/app-brand";
 import { navigateTask } from "@/lib/workspace-scope";
 import Image from "next/image";
@@ -23,7 +23,6 @@ import { useAppShell } from "@/context/AppShellContext";
 import { PanelLeftClose, PanelLeftOpen } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useChatWorkspaces } from "@/hooks/useChatWorkspaces";
-import SessionList from "@/components/SessionList";
 import { useSidebarDrawer } from "@/components/layout/AppShell";
 import { useDevice } from "@/hooks/useDevice";
 import { VersionBadge } from "@/components/sidebar/VersionBadge";
@@ -42,6 +41,9 @@ import {
   readSessionOrder,
   writeSessionOrder,
 } from "@/lib/sidebar-layout";
+
+// Match the modern shell so the fallback list is only loaded when rendered.
+const SessionList = dynamic(() => import("@/components/SessionList"), { ssr: false });
 
 // Session data arrives after mount; defer its organization UI with it so
 // every workspace route does not download it as part of the initial shell.
