@@ -118,3 +118,25 @@ def test_questions_and_mastery_use_saved_content(client, as_user):
             "Identify capitals"
             in client.get("/api/exports/mastery-paths/geography?format=tsv").text
         )
+
+
+def test_long_docx_title_and_mixed_language_pdf(client, as_user):
+    with as_user("reader"):
+        plans.set_user_plan("reader", "pro")
+        nb = get_notebook_manager()
+        title = "Study guide " * 23 + "化学"
+        key = nb.create_notebook(title)["id"]
+        nb.add_record([key], "chat", "細胞 & <DNA>", "", "Water 水分子与细胞 かな 세포")
+        url = f"/api/exports/notebooks/{key}?format="
+        word = client.get(url + "docx")
+        assert word.status_code == 200
+        document = Document(BytesIO(word.content))
+        assert document.core_properties.title == title[:255]
+        assert document.paragraphs[0].text == title
+        pdf = client.get(url + "pdf")
+        assert pdf.status_code == 200
+        assert client.get(url + "pdf").content == pdf.content
+        text = "".join(page.extract_text() for page in PdfReader(BytesIO(pdf.content)).pages)
+        for term in ("化学", "細胞", "<DNA>", "Water", "水分子与细胞", "かな", "세포"):
+            assert term in text
+        assert "\x00" not in text
