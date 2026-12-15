@@ -45,3 +45,9 @@ A successful response contains the persisted `plan` with `source` set to `licens
 | 400 | The license is invalid, expired, or belongs to a different account. |
 | 401 | This installation requires a session. |
 | 503 | The operator must configure a usable verification key. |
+
+## Hosted Stripe billing
+
+For hosted billing, set `DEEPTUTOR_STRIPE_SECRET_KEY`, `DEEPTUTOR_STRIPE_WEBHOOK_SECRET`, `DEEPTUTOR_STRIPE_PRO_PRICE_ID`, `DEEPTUTOR_STRIPE_TEAM_PRICE_ID`, and `DEEPTUTOR_STRIPE_APP_URL` in the API process. Use recurring prices and the public origin of the web app. Enable the customer portal in Stripe. Configure the signed webhook destination to deliver `checkout.session.completed`, `customer.subscription.updated`, and `customer.subscription.deleted` to `/api/billing/webhooks/stripe`.
+
+An authenticated account can post `{"tier":"pro"}` or `{"tier":"team"}` to `/api/billing/checkout` and open the returned `url`. After Stripe links the customer, `POST /api/billing/portal` returns its management URL. The webhook stores event receipts and customer associations locally in `data/system/stripe.sqlite3`.
