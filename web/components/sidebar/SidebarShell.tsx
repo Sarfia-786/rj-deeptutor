@@ -1,5 +1,6 @@
 "use client";
 
+import { SidebarUsage } from "@/features/billing/BillingPanel";
 import { APP_NAME } from "@/lib/app-brand";
 import { navigateTask } from "@/lib/workspace-scope";
 import Image from "next/image";
@@ -429,6 +430,7 @@ export function SidebarShell({
         </Suspense>
       </div>
 
+      <SidebarUsage />
       {/* Secondary nav + footer */}
       {footerOverride ? footerOverride(false) : (
         <div className="dt-sidebar-footer">

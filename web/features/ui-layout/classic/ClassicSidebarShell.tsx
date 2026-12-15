@@ -4,6 +4,7 @@
 // dev (frozen at 3cbecb2). Do not evolve this copy; the modern shell lives
 // in components/sidebar/SidebarShell.tsx.
 
+import { SidebarUsage } from "@/features/billing/BillingPanel";
 import { APP_NAME } from "@/lib/app-brand";
 import { navigateTask } from "@/lib/workspace-scope";
 import Image from "next/image";
@@ -345,6 +346,7 @@ export function ClassicSidebarShell({
         ) : null}
       </div>
 
+      <SidebarUsage />
       {/* Secondary nav + footer */}
       <div className="shrink-0 border-t border-border/40 px-2 py-2">
         {renderedFooter}

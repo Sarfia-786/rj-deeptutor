@@ -1,4 +1,6 @@
 {
+  "Billing": "請求",
+  "Plans, usage and subscriptions": "プラン、使用状況、サブスクリプション",
   "Scheduled task": "スケジュールしたタスク",
   "{{task}} triggered": "{{task}}を開始しました",
   "Partially correct": "部分的に正解",

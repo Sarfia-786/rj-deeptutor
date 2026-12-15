@@ -4,6 +4,9 @@ import { SidebarShell } from "@/components/sidebar/SidebarShell";
 
 const fixture = vi.hoisted(() => ({ push: vi.fn(), close: vi.fn() }));
 
+// Billing has its own API-backed component tests. Keep sidebar navigation isolated.
+vi.mock("@/features/billing/BillingPanel", () => ({ SidebarUsage: () => null }));
+
 vi.mock("@/hooks/useAuthStatus", () => ({
   useAuthStatus: () => ({
     enabled: false,
