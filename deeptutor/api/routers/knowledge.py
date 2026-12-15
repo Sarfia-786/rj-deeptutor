@@ -71,6 +71,7 @@ from deeptutor.multi_user.knowledge_access import (
 from deeptutor.multi_user.knowledge_access import (
     list_visible_knowledge_bases as list_visible_kb_access,
 )
+from deeptutor.multi_user.usage_metering import knowledge_base_slot
 from deeptutor.services.config import PROJECT_ROOT, load_config_with_main
 from deeptutor.services.file_io import atomic_write_json
 from deeptutor.services.rag.factory import (
@@ -182,7 +183,8 @@ def _connected_kb_registration(name: str):
                 resource_id = qualified_kb_id(validate_knowledge_base_name(name), workspace_id)
                 if canonical_kb_id(resource_id) != resource_id:
                     raise WorkspaceError("This knowledge base ID is reserved by an earlier move.")
-                yield get_kb_manager(), resource_id
+                with knowledge_base_slot():
+                    yield get_kb_manager(), resource_id
             finally:
                 if token is not None:
                     library_request.reset(token)
@@ -3807,43 +3809,46 @@ async def _create_knowledge_base_owned(
         _validate_upload_batch(files, allowed_extensions=allowed_extensions, rel_paths=rel_paths)
 
         logger.info(f"Creating KB: {name} (provider={rag_provider})")
-        task_id = _build_unique_task_id("kb_init", name)
-        get_task_stream_manager().ensure_task(task_id)
+        with knowledge_base_slot():
+            task_id = _build_unique_task_id("kb_init", name)
+            get_task_stream_manager().ensure_task(task_id)
 
-        # Register KB to kb_config.json immediately with "initializing" status
-        # This ensures the KB appears in the list right away
-        manager.update_kb_status(
-            name=name,
-            status="initializing",
-            progress={
-                "stage": "initializing",
-                "message": "Initializing knowledge base...",
-                "percent": 0,
-                "current": 0,
-                "total": len(files),
-                "task_id": task_id,
-            },
-        )
-        # Also store rag_provider in config (reload and update)
-        manager.config = manager._load_config()
-        if name in manager.config.get("knowledge_bases", {}):
-            manager.config["knowledge_bases"][name]["rag_provider"] = rag_provider
-            manager.config["knowledge_bases"][name]["needs_reindex"] = False
-            if embedding_selection:
-                from deeptutor.services.rag.embedding_binding import binding_fields
+            # Register KB to kb_config.json immediately with "initializing" status
+            # This ensures the KB appears in the list right away
+            manager.update_kb_status(
+                name=name,
+                status="initializing",
+                progress={
+                    "stage": "initializing",
+                    "message": "Initializing knowledge base...",
+                    "percent": 0,
+                    "current": 0,
+                    "total": len(files),
+                    "task_id": task_id,
+                },
+            )
+            # Also store rag_provider in config (reload and update)
+            manager.config = manager._load_config()
+            if name in manager.config.get("knowledge_bases", {}):
+                manager.config["knowledge_bases"][name]["rag_provider"] = rag_provider
+                manager.config["knowledge_bases"][name]["needs_reindex"] = False
+                if embedding_selection:
+                    from deeptutor.services.rag.embedding_binding import binding_fields
 
-                manager.config["knowledge_bases"][name].update(
-                    binding_fields(embedding_selection, embedding_config)
-                )
-            if rag_provider == PAGEINDEX_OSS_PROVIDER and pageindex_mode:
-                manager.config["knowledge_bases"][name]["pageindex_mode"] = pageindex_mode
-            if search_mode:
-                manager.config["knowledge_bases"][name]["search_mode"] = search_mode
-            if indexing_snapshot is not None and files:
-                pending_policy = indexing_snapshot.persisted_policy()
-                pending_policy["policy"] = "pending_pinned"
-                manager.config["knowledge_bases"][name]["pending_indexing_policy"] = pending_policy
-            manager._save_config()
+                    manager.config["knowledge_bases"][name].update(
+                        binding_fields(embedding_selection, embedding_config)
+                    )
+                if rag_provider == PAGEINDEX_OSS_PROVIDER and pageindex_mode:
+                    manager.config["knowledge_bases"][name]["pageindex_mode"] = pageindex_mode
+                if search_mode:
+                    manager.config["knowledge_bases"][name]["search_mode"] = search_mode
+                if indexing_snapshot is not None and files:
+                    pending_policy = indexing_snapshot.persisted_policy()
+                    pending_policy["policy"] = "pending_pinned"
+                    manager.config["knowledge_bases"][name]["pending_indexing_policy"] = (
+                        pending_policy
+                    )
+                manager._save_config()
 
         progress_tracker = ProgressTracker(name, kb_base_dir)
 

@@ -390,6 +390,12 @@ app = FastAPI(
 
 from deeptutor.core.errors import AccessError
 from deeptutor.modules.catalog import ModuleUnavailable
+from deeptutor.multi_user.usage_metering import QuotaExceeded
+
+
+@app.exception_handler(QuotaExceeded)
+async def quota_exceeded_handler(request: Request, exc: QuotaExceeded):
+    return JSONResponse(status_code=exc.status_code, content=exc.payload)
 
 
 @app.exception_handler(AccessError)
