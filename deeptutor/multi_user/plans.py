@@ -2,7 +2,7 @@
 
 Zero-infrastructure monetization foundation for RJ DeepTutor:
 - Stores per-user plan records in ``data/system/plans.json`` with atomic writes
-  and cooperative thread locking.
+  and cooperative writer locking across processes.
 - Supports ``free``, ``pro``, and ``team`` tiers with deterministic capability
   and feature entitlement resolution.
 - Follows least-privilege degradation: unknown, canceled, or expired plans
@@ -18,7 +18,7 @@ import json
 import threading
 from typing import Any, Literal
 
-from deeptutor.services.file_io import atomic_write_text
+from deeptutor.services.file_io import atomic_write_text, interprocess_file_lock
 
 from .context import get_current_user
 from .paths import SYSTEM_ROOT, ensure_system_dirs
@@ -198,11 +198,11 @@ def _parse_iso_datetime(value: str | None) -> datetime | None:
         raw = raw[:-1] + "+00:00"
     try:
         parsed = datetime.fromisoformat(raw)
-    except ValueError:
+        if parsed.tzinfo is None:
+            return parsed.replace(tzinfo=timezone.utc)
+        return parsed.astimezone(timezone.utc)
+    except (ValueError, OverflowError):
         return None
-    if parsed.tzinfo is None:
-        return parsed.replace(tzinfo=timezone.utc)
-    return parsed.astimezone(timezone.utc)
 
 
 @dataclass(frozen=True, slots=True)
@@ -224,10 +224,9 @@ class UserPlanRecord:
             return "free"
         if self.status not in {"active", "trialing"}:
             return "free"
-        expiry = _parse_iso_datetime(self.expires_at)
-        if expiry is not None:
-            current = now or datetime.now(timezone.utc)
-            if current >= expiry:
+        if self.expires_at is not None:
+            expiry = _parse_iso_datetime(self.expires_at)
+            if expiry is None or (now or datetime.now(timezone.utc)) >= expiry:
                 return "free"
         return self.tier
 
@@ -246,15 +245,22 @@ class UserPlanRecord:
     @classmethod
     def from_dict(cls, user_id: str, raw: dict[str, Any]) -> UserPlanRecord:
         seat_raw = raw.get("seat_limit")
-        seat_limit = seat_raw if isinstance(seat_raw, int) and seat_raw > 0 else None
+        seat_limit = seat_raw if type(seat_raw) is int and seat_raw > 0 else None
         meta_raw = raw.get("metadata")
         metadata = dict(meta_raw) if isinstance(meta_raw, dict) else {}
         expires_raw = raw.get("expires_at")
-        expires_at = expires_raw if isinstance(expires_raw, str) and expires_raw.strip() else None
+        # Only a null expiry is a lifetime grant. Never turn a malformed date
+        # or an unknown stored status into a perpetual paid subscription.
+        expires_at = expires_raw if isinstance(expires_raw, str) else None
+        status = normalize_plan_status(raw.get("status"), default="canceled")
+        if expires_raw is not None and _parse_iso_datetime(expires_at) is None:
+            status = "canceled"
+        if seat_raw is not None and seat_limit is None:
+            status = "canceled"
         return cls(
             user_id=user_id,
             tier=normalize_plan_tier(raw.get("tier")),
-            status=normalize_plan_status(raw.get("status")),
+            status=status,
             source=normalize_plan_source(raw.get("source")),
             updated_at=str(raw.get("updated_at") or ""),
             expires_at=expires_at,
@@ -263,19 +269,21 @@ class UserPlanRecord:
         )
 
 
-def _load_plans_store() -> dict[str, dict[str, Any]]:
-    if not PLANS_FILE.exists():
-        return {}
+def _load_plans_store(*, for_update: bool = False) -> dict[str, dict[str, Any]]:
     try:
         data = json.loads(PLANS_FILE.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+        users = data.get("users") if isinstance(data, dict) else None
+        if not isinstance(users, dict):
+            raise ValueError("Invalid plan store.")
+        if for_update and any(not isinstance(row, dict) for row in users.values()):
+            raise ValueError("Invalid plan record.")
+        return {str(k): v for k, v in users.items() if isinstance(v, dict)}
+    except FileNotFoundError:
         return {}
-    if not isinstance(data, dict):
+    except (OSError, ValueError) as exc:
+        if for_update:
+            raise OSError("Cannot update the existing plan store.") from exc
         return {}
-    users = data.get("users")
-    if not isinstance(users, dict):
-        return {}
-    return {str(k): v for k, v in users.items() if isinstance(v, dict)}
 
 
 def _save_plans_store(users: dict[str, dict[str, Any]]) -> None:
@@ -329,7 +337,7 @@ def set_user_plan(
         raise ValueError(f"Unsupported plan source: {source!r}")
     if expires_at is not None and _parse_iso_datetime(expires_at) is None:
         raise ValueError(f"Invalid ISO-8601 expires_at timestamp: {expires_at!r}")
-    if seat_limit is not None and (not isinstance(seat_limit, int) or seat_limit < 1):
+    if seat_limit is not None and (type(seat_limit) is not int or seat_limit < 1):
         raise ValueError("seat_limit must be a positive integer")
 
     record = UserPlanRecord(
@@ -342,8 +350,8 @@ def set_user_plan(
         seat_limit=seat_limit,
         metadata=dict(metadata or {}),
     )
-    with _PLANS_LOCK:
-        users = _load_plans_store()
+    with _PLANS_LOCK, interprocess_file_lock(PLANS_FILE):
+        users = _load_plans_store(for_update=True)
         users[record.user_id] = record.to_dict()
         _save_plans_store(users)
     return record
@@ -374,9 +382,12 @@ def resolve_user_entitlements(
 ) -> dict[str, Any]:
     """Resolve effective plan entitlements for ``user_id``."""
     record = get_user_plan(user_id)
-    effective_tier: PlanTier = "team" if is_admin else record.effective_tier(now=now)
+    active_tier = record.effective_tier(now=now)
+    effective_tier: PlanTier = "team" if is_admin else active_tier
     spec = PLAN_CATALOG[effective_tier]
-    max_seats = record.seat_limit if record.seat_limit is not None else spec.max_team_seats
+    max_seats = spec.max_team_seats
+    if active_tier == "team" and record.seat_limit is not None:
+        max_seats = record.seat_limit
     return {
         "user_id": user_id,
         "is_admin": is_admin,

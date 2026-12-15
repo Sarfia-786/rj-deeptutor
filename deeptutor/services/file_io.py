@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 import json
 import logging
 import os
 from pathlib import Path
+import sys
 import tempfile
 import threading
 import time
@@ -22,6 +24,35 @@ T = TypeVar("T")
 _FSYNC_WARNING_INTERVAL_SECONDS = 60.0
 _last_fsync_warning_at: float | None = None
 _fsync_warning_lock = threading.Lock()
+
+
+@contextmanager
+def interprocess_file_lock(path: Path):
+    """Serialize writers using a stable sidecar while the data file is replaced."""
+    lock_path = path.with_name(f".{path.name}.lock")
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    with lock_path.open("a+b") as handle:
+        handle.seek(0, 2)
+        if handle.tell() == 0:
+            handle.write(b"\0")
+            handle.flush()
+        handle.seek(0)
+        if sys.platform == "win32":  # pragma: no cover - covered by platform simulation
+            import msvcrt
+
+            msvcrt.locking(handle.fileno(), msvcrt.LK_LOCK, 1)
+        else:
+            import fcntl
+
+            fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+        try:
+            yield
+        finally:
+            handle.seek(0)
+            if sys.platform == "win32":  # pragma: no cover - covered by platform simulation
+                msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+            else:
+                fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
 
 
 def _sync_to_disk(handle: Any, path: Path) -> None:
