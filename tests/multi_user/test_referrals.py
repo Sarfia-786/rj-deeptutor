@@ -168,3 +168,54 @@ def test_authenticated_api_and_paid_plan_preservation(monkeypatch):
     monkeypatch.setattr(auth_router, "AUTH_ENABLED", False)
     assert api.get(root).status_code == 401
     assert api.post(root + "/redeem", json={"code": code}).status_code == 401
+
+
+@pytest.mark.parametrize("location", ["account", "workspace", "archived"])
+@pytest.mark.asyncio
+async def test_pre_metering_history_is_not_a_new_learner(as_user, location):
+    from deeptutor.services.session import get_sqlite_session_store
+    from deeptutor.services.workspace import ContentWorkspaceService
+    from deeptutor.services.workspace.context import workspace_context
+
+    with as_user("sponsor"):
+        code = referrals.summary()["code"]
+    with as_user("existing"):
+        workspaces = ContentWorkspaceService()
+        key = (
+            None
+            if location == "account"
+            else workspaces.create_workspace("Lessons")["workspace_id"]
+        )
+        with workspace_context(key):
+            history = get_sqlite_session_store()
+            lesson = await history.create_session("Biology")
+            assert referrals.summary()["can_redeem"]
+            await history.add_message(lesson["id"], "user", "What is a cell?", capability="chat")
+        if location == "archived":
+            workspaces.update_workspace(key, archived=True)
+        assert not referrals.summary()["can_redeem"]
+        with pytest.raises(AccessError) as blocked:
+            referrals.redeem(code)
+        assert blocked.value.status_code == 409
+        assert referrals.summary()["bonus_turns_today"] == 0
+    with as_user("sponsor"):
+        assert referrals.summary()["successful_referrals"] == 0
+        assert referrals.summary()["bonus_turns_today"] == 0
+    with as_user("new"):
+        assert referrals.redeem(code)["reward_turns"] == 5
+
+
+def test_unreadable_history_does_not_grant_a_reward(as_user):
+    from deeptutor.multi_user import paths
+
+    with as_user("sponsor"):
+        code = referrals.summary()["code"]
+    with as_user("existing"):
+        path = paths.get_account_path_service().get_chat_history_db()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"damaged history")
+        assert not referrals.summary()["can_redeem"]
+        with pytest.raises(AccessError) as blocked:
+            referrals.redeem(code)
+        assert blocked.value.status_code == 409
+        assert path.read_bytes() == b"damaged history"
