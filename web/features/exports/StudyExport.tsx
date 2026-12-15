@@ -1,5 +1,6 @@
 'use client'
 
+import { PublishStudyLink } from "@/features/shares/PublishStudyLink"
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { requestBlob } from '@/shared/api/client'
@@ -63,6 +64,7 @@ export function StudyExport({
           </option>
         ))}
       </select>
+      <PublishStudyLink key={source + ":" + sourceId} source={source} sourceId={sourceId} />
       {error && (
         <p role="alert" className="text-sm text-red-600">
           {error}
