@@ -233,3 +233,16 @@ def test_bad_operator_configuration_returns_503(
         )
     assert result.status_code == 503
     assert not plans.PLANS_FILE.exists()
+
+
+def test_annual_team_license_releases_seats_at_expiry(client, signing_key, as_user):
+    grant = claims() | {"tier": "team", "seat_limit": 12}
+    body = {"license_key": jwt.encode(grant, signing_key, algorithm="EdDSA")}
+    with as_user("u_buyer"):
+        assert client.post(ACTIVATE, json=body).status_code == 200
+        assert client.get("/api/billing/me").json()["limits"]["max_team_seats"] == 12
+        expires = datetime.fromtimestamp(grant["exp"], timezone.utc)
+        after = plans.resolve_current_user_entitlements(now=expires)
+        assert after["effective_tier"] == "free"
+        assert after["limits"] == plans.resolve_user_entitlements("new_account")["limits"]
+        assert not after["features"]["team_workspaces"]
