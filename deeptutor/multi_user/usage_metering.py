@@ -93,7 +93,7 @@ def owned_knowledge_base_count():
         return 0
     from deeptutor.services.workspace.knowledge import knowledge_catalog
 
-    return sum(not item.get("assigned", False) for item in knowledge_catalog())
+    return sum(not item.get("assigned", False) for item in knowledge_catalog(include_archived=True))
 
 
 @contextmanager
