@@ -1,5 +1,5 @@
 {
-  "fingerprint": "dc5034eaaf299f597ce2c40d15f1b0ac49cad6e7dc98174741daf5cd50ed4b51",
+  "fingerprint": "033251eebd21d2032a60438d49b7b1f93be61021d31ae2a8889e8050840c2364",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -424,6 +424,22 @@
       }
     ],
     "deeptutor.api.routers.billing:router": [
+      {
+        "path": "/referral",
+        "name": "referral_summary",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/referral/redeem",
+        "name": "redeem_referral",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
       {
         "path": "/plans",
         "name": "get_billing_plans",

@@ -59,3 +59,18 @@ A Team account can create a classroom under **Settings → Classrooms** and invi
 If the seat limit falls, the owner keeps a seat. The remaining seats go to distinct accounts in the order of their earliest current enrollment across the owner's classrooms. Members above the limit temporarily lose classroom access, including direct downloads. Their memberships remain intact and access resumes automatically when seats become available.
 
 Owners and instructors can share documents from a locally managed knowledge base in their account library. Members can list and download shared documents. Removing the member revokes future downloads. Removing an instructor also revokes that instructor's shares and outstanding invitations. Classroom membership, invitations and share references are stored in `data/system/classrooms.sqlite3`.
+
+## Referral rewards
+
+Signed-in learners can share the code shown under Settings → Billing. Redeeming a
+friend's code before the first tutor turn gives each account five extra turns
+through midnight UTC. A successful sponsor can keep inviting learners but can
+no longer redeem someone else's code. Renewals, plan tiers and seat limits keep
+their usual billing rules.
+
+`GET /api/billing/referral` returns the account's reusable code, eligibility,
+successful invitation count, today's earned turns, and any prior receipt.
+`POST /api/billing/referral/redeem` accepts `{"code": "..."}` and returns
+the reward and its UTC deadline. Repeating the same redemption returns its
+original receipt. The receipt and both quota credits commit together in the
+local usage database.

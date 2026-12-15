@@ -1,3 +1,4 @@
+export const usageChangedEvent = 'deeptutor:billing-usage-changed'
 export const upgradeEvent = 'deeptutor:billing-upgrade'
 export type UpgradeReason = 'plan_upgrade_required' | 'quota_exceeded'
 

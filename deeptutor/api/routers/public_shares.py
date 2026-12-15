@@ -5,19 +5,12 @@ import asyncio
 from fastapi import APIRouter, Depends, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from deeptutor.api.routers.auth import require_auth
+from deeptutor.api.routers.auth import require_signed_in
 from deeptutor.core.errors import AccessError
-from deeptutor.services.auth import TokenPayload
 from deeptutor.services.exports.sources import Source
 from deeptutor.services.shares import snapshots
 
-
-async def signed_in(payload: TokenPayload | None = Depends(require_auth)):
-    if payload is None:
-        raise HTTPException(401, "Sign in to manage public links")
-
-
-router = APIRouter(dependencies=[Depends(signed_in)])
+router = APIRouter(dependencies=[Depends(require_signed_in)])
 public_router = APIRouter()
 
 

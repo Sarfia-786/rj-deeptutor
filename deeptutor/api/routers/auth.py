@@ -505,6 +505,13 @@ async def require_auth(
     return payload
 
 
+async def require_signed_in(payload: TokenPayload | None = Depends(require_auth)) -> TokenPayload:
+    """Require a real account, including on installations that allow local guest access."""
+    if payload is None:
+        raise HTTPException(401, "Sign in to use this feature")
+    return payload
+
+
 def _install_request_workspace(request) -> None:
     from deeptutor.services.workspace.context import install_workspace_scope
     from deeptutor.services.workspace.models import WorkspaceError
