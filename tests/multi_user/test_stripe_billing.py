@@ -148,3 +148,50 @@ def test_transient_stripe_failure_is_retryable(client, monkeypatch):
     monkeypatch.setattr(stripe, "_stripe", lambda *a, **kw: subscription())
     assert deliver(client, "checkout.session.completed", obj).status_code == 200
     assert get_user_plan("buyer").tier == "pro"
+
+
+@pytest.mark.parametrize("new_first", [False, True])
+@pytest.mark.parametrize("remove_new", [False, True])
+def test_overlapping_subscriptions_reconcile_by_account(client, new_first, remove_new):
+    old = dict(subscription("price_pro"), created=80)
+    new = dict(subscription("price_team"), id="sub_team", created=180)
+    updates = [(old, 100), (new, 200)]
+    kind = "customer.subscription.updated"
+    for data, stamp in reversed(updates) if new_first else updates:
+        assert deliver(client, kind, data, eid=data["id"], created=stamp).status_code == 200
+    winner = get_user_plan("buyer")
+    assert winner.effective_tier() == "team"
+    for stamp in (150, 210):
+        assert deliver(client, kind, old, eid=str(stamp), created=stamp).status_code == 200
+        assert get_user_plan("buyer") == winner
+    removed = new if remove_new else old
+    for _ in range(2):
+        assert (
+            deliver(
+                client, "customer.subscription.deleted", removed, eid="del", created=230
+            ).status_code
+            == 200
+        )
+        assert get_user_plan("buyer").effective_tier() == ("pro" if remove_new else "team")
+    assert deliver(client, kind, removed, eid="old-replay", created=220).status_code == 200
+    assert get_user_plan("buyer").effective_tier() == ("pro" if remove_new else "team")
+
+
+def test_legacy_grant_survives_late_update_and_expired_fallback_is_ignored(client):
+    kind = "customer.subscription.updated"
+    current = dict(subscription("price_team"), id="sub_current")
+    assert deliver(client, kind, current, eid="new", created=200).status_code == 200
+    with stripe._store() as db:
+        db.execute("DROP TABLE subscription_grants")
+    assert deliver(client, kind, subscription(), eid="old", created=100).status_code == 200
+    assert get_user_plan("buyer").effective_tier() == "team"
+    expired = subscription()
+    expired["items"]["data"][0]["current_period_end"] = 1
+    assert deliver(client, kind, expired, eid="expire", created=210).status_code == 200
+    assert (
+        deliver(
+            client, "customer.subscription.deleted", current, eid="del", created=220
+        ).status_code
+        == 200
+    )
+    assert get_user_plan("buyer").effective_tier() == "free"
