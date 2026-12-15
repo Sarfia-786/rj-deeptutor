@@ -133,3 +133,61 @@ def test_mastery_study_guide_and_auth_disabled(client, as_user, monkeypatch):
     assert client.post(MANAGE + "/preview", json=src).status_code == 401
     assert client.get(MANAGE).status_code == 401
     assert client.get(PUBLIC + published.json()["token"]).status_code == 200
+
+
+def test_public_copy_omits_hidden_content_and_prefixed_credentials(client, as_user):
+    owner = session("teacher")
+    with as_user("teacher"):
+        nb = get_notebook_manager()
+        key = nb.create_notebook(
+            'Light <span style="display:none">private-title</span>',
+            description="AWS_SECRET_ACCESS_KEY=private-value",
+        )["id"]
+        nb.add_record(
+            [key],
+            "chat",
+            "Lesson",
+            "",
+            """
+Visible <span style="color: green">material</span>
+
+<span style="color:red; DISPLAY: /* comment */ none !important"><b>private-note</b></span>
+<span style="visibility: hidden">private-answer</span>
+<span style="opacity:0.0">private-zero</span>
+<span aria-hidden="TRUE">private-aria</span>
+<span class="hidden">private-class</span>
+
+OPENAI_API_KEY = example-placeholder-only
+
+export SERVICE_ACCESS_TOKEN='private-token'
+
+Normal text about API keys.
+""",
+        )
+    source = {"source": "notebooks", "key": key}
+    preview = client.post(MANAGE + "/preview", json=source, headers=owner)
+    assert preview.status_code == 200
+    link = client.post(
+        MANAGE, json={**source, "fingerprint": preview.json()["fingerprint"]}, headers=owner
+    )
+    assert link.status_code == 201
+    response = client.get(PUBLIC + link.json()["token"])
+    assert response.status_code == 200
+    assert response.json() == preview.json()["snapshot"]
+    assert "Visible material" in response.text and "Normal text about API keys" in response.text
+    assert "private-" not in response.text and "example-placeholder-only" not in response.text
+
+
+def test_older_stored_snapshots_use_current_credential_redaction():
+    from deeptutor.services.shares.snapshots import Snapshot
+
+    old = Snapshot.model_validate(
+        {
+            "kind": "Notebook",
+            "title": "Review",
+            "description": "APP_PASSWORD=sample-value",
+            "sections": [{"heading": "Lesson", "body": "Visible\nOPENAI_API_KEY = sample-value"}],
+        }
+    )
+    assert "sample-value" not in old.model_dump_json()
+    assert old.sections[0].body == "Visible\n[redacted]"

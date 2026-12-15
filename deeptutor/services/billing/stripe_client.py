@@ -68,6 +68,13 @@ def _store():
         db.execute(
             "CREATE TABLE IF NOT EXISTS subscriptions (id TEXT PRIMARY KEY, user_id TEXT, stamp INTEGER, ended INTEGER)"
         )
+        # An account can have overlapping subscriptions. Keep a grant per
+        # subscription so an older cancellation can never revoke a newer one.
+        db.execute(
+            "CREATE TABLE IF NOT EXISTS subscription_grants ("
+            "id TEXT PRIMARY KEY, started INTEGER NOT NULL, tier TEXT NOT NULL, "
+            "status TEXT NOT NULL, expires TEXT NOT NULL)"
+        )
         yield db
 
 
@@ -138,6 +145,62 @@ def verify_event(raw: bytes, header: str):
     return event
 
 
+def _remember_current_grant(db, saved):
+    """Seed the existing active grant when upgrading a pre-grants database."""
+    current = saved.metadata.get("stripe_subscription")
+    if (
+        saved.source != "stripe"
+        or not current
+        or not saved.expires_at
+        or saved.effective_tier() == "free"
+    ):
+        return
+    db.execute(
+        "INSERT OR IGNORE INTO subscription_grants "
+        "SELECT id, stamp, ?, ?, ? FROM subscriptions WHERE id=? AND user_id=? AND ended=0",
+        (saved.tier, saved.status, saved.expires_at, current, saved.user_id),
+    )
+
+
+def _reconcile(db, saved, customer, changed_id, ended, granting):
+    # An unrelated deletion should never replace a manual or offline license.
+    if saved.source != "stripe" and not granting:
+        return
+    winner = db.execute(
+        "SELECT g.id, g.tier, g.status, g.expires FROM subscription_grants g "
+        "JOIN subscriptions s ON g.id=s.id WHERE s.user_id=? AND s.ended=0 "
+        "AND g.expires>? ORDER BY g.started DESC, s.stamp DESC, g.tier DESC, g.id DESC LIMIT 1",
+        (saved.user_id, datetime.now(timezone.utc).isoformat()),
+    ).fetchone()
+    if winner:
+        sub_id, tier, status, expires = winner
+    elif saved.source == "stripe" and saved.metadata.get("stripe_subscription") == changed_id:
+        sub_id, tier, status, expires = (
+            changed_id,
+            "free",
+            "canceled" if ended else "past_due",
+            None,
+        )
+    else:
+        return
+    metadata = {"stripe_subscription": sub_id, "stripe_customer": customer}
+    if (saved.tier, saved.status, saved.expires_at, saved.metadata, saved.source) != (
+        tier,
+        status,
+        expires,
+        metadata,
+        "stripe",
+    ):
+        plans.set_user_plan(
+            saved.user_id,
+            tier,
+            status=status,
+            source="stripe",
+            expires_at=expires,
+            metadata=metadata,
+        )
+
+
 def apply_event(event):
     kind = event["type"]
     if kind not in {
@@ -196,30 +259,27 @@ def apply_event(event):
         ]
         status = subscription.get("status")
         active = status in {"active", "trialing"} and not deleted
+        _remember_current_grant(db, saved)
+        ended = deleted or status == "canceled"
+        granting = False
         if tiers and active:
             tier, item = next((row for row in tiers if row[0] == "team"), tiers[0])
             end = item.get("current_period_end") or subscription.get("current_period_end")
-            if type(end) is not int:
-                raise ValueError("Subscription period end is missing.")
+            started = subscription.get("created", previous[1] if previous else stamp)
+            if type(end) is not int or type(started) is not int:
+                raise ValueError("Subscription period is invalid.")
             expires = datetime.fromtimestamp(end, timezone.utc).isoformat()
-            plans.set_user_plan(
-                uid,
-                tier,
-                status=status,
-                source="stripe",
-                expires_at=expires,
-                metadata={"stripe_subscription": sub_id, "stripe_customer": customer},
+            granting = end > time.time()
+            db.execute(
+                "INSERT INTO subscription_grants VALUES (?,?,?,?,?) ON CONFLICT(id) DO UPDATE SET "
+                "tier=excluded.tier,status=excluded.status,expires=excluded.expires",
+                (sub_id, started, tier, status, expires),
             )
-        elif saved.source == "stripe" and saved.metadata.get("stripe_subscription") == sub_id:
-            plans.set_user_plan(
-                uid,
-                "free",
-                status="canceled" if deleted or status == "canceled" else "past_due",
-                source="stripe",
-                metadata={"stripe_subscription": sub_id, "stripe_customer": customer},
-            )
+        else:
+            db.execute("DELETE FROM subscription_grants WHERE id=?", (sub_id,))
         db.execute(
             "INSERT OR REPLACE INTO subscriptions VALUES (?,?,?,?)",
-            (sub_id, uid, stamp, int(deleted or status == "canceled")),
+            (sub_id, uid, stamp, int(ended)),
         )
+        _reconcile(db, saved, customer, sub_id, ended, granting)
         db.execute("INSERT INTO events VALUES (?)", (event["id"],))

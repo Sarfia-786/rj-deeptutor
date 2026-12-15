@@ -20,6 +20,7 @@ from deeptutor.api.contracts.turn_protocol import (
     ClientCommand,
     StartTurnCommand,
 )
+from deeptutor.multi_user.plans import PlanEntitlementError
 from deeptutor.services.session.protocol import NoLlmAccess
 from deeptutor.services.workspace.models import WorkspaceError
 
@@ -73,6 +74,18 @@ async def unified_websocket(ws: WebSocket) -> None:
             await ws.send_text(json.dumps(payload, ensure_ascii=False, default=str))
         except Exception:
             closed = True
+
+    async def send_upgrade(exc: PlanEntitlementError, session_id: str) -> None:
+        await safe_send(
+            {
+                **exc.to_payload(),
+                "type": "protocol_error",
+                "error_code": exc.code,
+                "retryable": False,
+                "session_id": session_id,
+                "turn_id": "",
+            }
+        )
 
     async def send_protocol_error(
         message: str,
@@ -228,6 +241,9 @@ async def unified_websocket(ws: WebSocket) -> None:
                             if key not in {"type", "protocol_version"}
                         }
                     )
+                except PlanEntitlementError as exc:
+                    await send_upgrade(exc, str(msg.get("session_id") or ""))
+                    continue
                 except NoLlmAccess as exc:
                     await send_protocol_error(
                         str(exc),
@@ -366,6 +382,9 @@ async def unified_websocket(ws: WebSocket) -> None:
                             "retryable": False,
                         }
                     )
+                    continue
+                except PlanEntitlementError as exc:
+                    await send_upgrade(exc, session_id)
                     continue
                 except (RuntimeError, WorkspaceError) as exc:
                     await send_error(

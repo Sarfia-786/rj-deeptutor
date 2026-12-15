@@ -120,7 +120,8 @@ def resolve_qualified(kb_ref: str, *, require_write=False):
     return replace(resource, id=kb_ref)
 
 
-def knowledge_catalog() -> list[dict]:
+def knowledge_catalog(*, include_archived: bool = False) -> list[dict]:
+    """Return visible resources, optionally including archived storage for quota checks."""
     from deeptutor.multi_user.knowledge_access import _list_visible_knowledge_bases
     from deeptutor.services.workspace import get_content_workspace_service
     from deeptutor.services.workspace.context import workspace_context
@@ -129,7 +130,7 @@ def knowledge_catalog() -> list[dict]:
     rows += [
         r
         for r in get_content_workspace_service()._catalog()
-        if r["kind"] == "workspace" and not r.get("archived")
+        if r["kind"] == "workspace" and (include_archived or not r.get("archived"))
     ]
     items, seen = [], set()
     token = library_request.set(False)

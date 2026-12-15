@@ -10,7 +10,7 @@ import time
 from typing import Literal
 
 from markdown_it import MarkdownIt
-from pydantic import BaseModel
+from pydantic import BaseModel, field_validator
 
 from deeptutor.core.errors import AccessError
 from deeptutor.multi_user import paths
@@ -24,12 +24,46 @@ class Section(BaseModel):
     heading: str
     body: str
 
+    @field_validator("heading", "body")
+    @classmethod
+    def redact_fields(cls, value: str) -> str:
+        return _redact(value)
+
 
 class Snapshot(BaseModel):
     kind: Literal["Notebook", "Study guide"]
     title: str
     description: str
     sections: list[Section]
+
+    @field_validator("title", "description")
+    @classmethod
+    def redact_fields(cls, value: str) -> str:
+        # Apply current credential rules to stored plain text on read as well.
+        return _redact(value)
+
+
+_HIDDEN_STYLE = re.compile(
+    r"(?:^|;)\s*(?:display\s*:\s*none|visibility\s*:\s*(?:hidden|collapse)|"
+    r"content-visibility\s*:\s*hidden|opacity\s*:\s*(?:0+(?:\.0*)?|\.0+)%?)"
+    r"\s*(?:!\s*important\s*)?(?:;|$)",
+    re.I,
+)
+
+
+def _hidden(attrs):
+    if "hidden" in attrs or (attrs.get("aria-hidden") or "").strip().lower() == "true":
+        return True
+    if set((attrs.get("class") or "").lower().split()) & {
+        "hidden",
+        "invisible",
+        "d-none",
+        "sr-only",
+    }:
+        return True
+    style = re.sub(r"/\*.*?\*/", "", attrs.get("style") or "", flags=re.S)
+    # Do not guess the result of CSS escapes or a custom property.
+    return "\\" in style or "var(" in style.lower() or bool(_HIDDEN_STYLE.search(style))
 
 
 # Public pages render plain text. Discard markup, link targets, images, hidden
@@ -60,12 +94,7 @@ class _Text(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         attr = dict(attrs)
-        if tag not in self.void and (
-            self.skipped
-            or tag in self.hidden
-            or "hidden" in attr
-            or attr.get("aria-hidden") == "true"
-        ):
+        if tag not in self.void and (self.skipped or tag in self.hidden or _hidden(attr)):
             self.skipped.append(tag)
         if not self.skipped and tag in {"p", "div", "br", "li", "tr", "pre"}:
             self.parts.append("\n")
@@ -86,7 +115,8 @@ _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S
 )
 _CREDENTIAL_LINE = re.compile(
-    r"(?im)^.*\b(?:authorization|api[-_ ]?key|password|client[-_ ]?secret|(?:access|refresh)[-_ ]?token|secret[-_ ]?key)\b[\"']?\s*[:=].*$"
+    r"""(?i)(?:\b|(?<=_))(?:authorization|api[-_ ]?key|password|client[-_ ]?secret|"""
+    r"""(?:access|refresh|auth)[-_ ]?token|(?:secret(?:[-_ ]?access)?|private)[-_ ]?key)\b["']?\s*[:=]"""
 )
 _PRIVATE_TEXT = re.compile(
     r"(?i)\b(?:bearer\s+[\w.=/+\-]+|sk-[\w-]{8,}|gh[pousr]_[\w]{10,}|github_pat_[\w]+|eyJ[\w-]+\.[\w-]+\.[\w-]+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:https?|file)://[^\s<>]+)"
@@ -97,9 +127,14 @@ def public_text(value: str) -> str:
     parser = _Text()
     parser.feed(_MARKDOWN.render(value))
     parser.close()
-    text = "".join(parser.parts)
+    return _redact("".join(parser.parts))
+
+
+def _redact(text: str) -> str:
     text = _PRIVATE_KEY.sub("[redacted]", text)
-    text = _CREDENTIAL_LINE.sub("[redacted]", text)
+    text = "\n".join(
+        "[redacted]" if _CREDENTIAL_LINE.search(line) else line for line in text.splitlines()
+    )
     text = _PRIVATE_TEXT.sub("[redacted]", text)
     return re.sub(r"\n{3,}", "\n\n", text).strip()
 
