@@ -390,7 +390,13 @@ app = FastAPI(
 
 from deeptutor.core.errors import AccessError
 from deeptutor.modules.catalog import ModuleUnavailable
+from deeptutor.multi_user.plans import PlanEntitlementError
 from deeptutor.multi_user.usage_metering import QuotaExceeded
+
+
+@app.exception_handler(PlanEntitlementError)
+async def plan_entitlement_handler(request: Request, exc: PlanEntitlementError):
+    return JSONResponse(status_code=402, content=exc.to_payload())
 
 
 @app.exception_handler(QuotaExceeded)
@@ -401,14 +407,6 @@ async def quota_exceeded_handler(request: Request, exc: QuotaExceeded):
 @app.exception_handler(AccessError)
 async def access_error_handler(request: Request, exc: AccessError):
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
-
-
-from deeptutor.multi_user.plans import PlanEntitlementError
-
-
-@app.exception_handler(PlanEntitlementError)
-async def plan_entitlement_handler(request: Request, exc: PlanEntitlementError):
-    return JSONResponse(status_code=402, content=exc.to_payload())
 
 
 @app.exception_handler(ModuleUnavailable)
