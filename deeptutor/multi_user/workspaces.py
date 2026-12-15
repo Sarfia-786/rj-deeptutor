@@ -71,6 +71,22 @@ def _limit(owner):
     return account["limits"]["max_team_seats"]
 
 
+def _require_seat(db, owner, account):
+    limit = _limit(owner)
+    if owner == account:
+        return
+    # Keep the owner and the earliest enrolled distinct accounts across all
+    # sponsored classrooms. Suspended memberships recover when capacity returns.
+    seated = db.execute(
+        "SELECT 1 FROM (SELECT m.account FROM members m JOIN classrooms c ON c.id=m.classroom "
+        "WHERE c.owner=? AND m.account<>? GROUP BY m.account "
+        "ORDER BY MIN(m.rowid), m.account LIMIT ?) WHERE account=?",
+        (owner, owner, limit - 1, account),
+    ).fetchone()
+    if not seated:
+        raise QuotaExceeded("team_seats", limit, None)
+
+
 def _access(db, classroom, roles=("owner", "instructor", "member"), *, active=True):
     row = db.execute(
         "SELECT c.*, m.role FROM classrooms c JOIN members m ON c.id=m.classroom WHERE c.id=? AND m.account=?",
@@ -81,7 +97,7 @@ def _access(db, classroom, roles=("owner", "instructor", "member"), *, active=Tr
     if row["role"] not in roles:
         raise AccessError(403, "Your classroom role does not allow this action")
     if active:
-        _limit(row["owner"])
+        _require_seat(db, row["owner"], get_current_user().id)
     return row
 
 
@@ -98,14 +114,20 @@ def _occupied(db, owner):
 
 
 def list_classrooms():
+    account = get_current_user().id
     with _db() as db:
-        return [
-            dict(r)
-            for r in db.execute(
-                "SELECT c.*, m.role FROM classrooms c JOIN members m ON c.id=m.classroom WHERE account=? ORDER BY c.name,c.id",
-                (get_current_user().id,),
-            )
-        ]
+        rooms = []
+        for row in db.execute(
+            "SELECT c.*, m.role FROM classrooms c JOIN members m ON c.id=m.classroom WHERE account=? ORDER BY c.name,c.id",
+            (account,),
+        ):
+            if row["owner"] != account:
+                try:
+                    _require_seat(db, row["owner"], account)
+                except (PlanEntitlementError, QuotaExceeded):
+                    continue
+            rooms.append(dict(row))
+        return rooms
 
 
 def create(name):
@@ -204,6 +226,8 @@ def revoke(classroom, key):
         ).fetchone()
         if not row:
             raise AccessError(404, "Invitation not found")
+        if room["role"] == "instructor":
+            _require_seat(db, room["owner"], get_current_user().id)
         if room["role"] == "instructor" and row["role"] != "member":
             raise AccessError(403, "Only the owner can manage instructor invitations")
         db.execute("DELETE FROM invites WHERE id=?", (key,))
@@ -223,6 +247,7 @@ def accept(token):
             "SELECT role FROM members WHERE classroom=? AND account=?", (room, account)
         ).fetchone()
         if item["accepted_by"] == account and existing:
+            _require_seat(db, item["owner"], account)
             return {"id": room, "role": existing["role"]}
         if item["accepted_by"] or item["expires"] <= int(time.time()):
             raise AccessError(410, "Invitation is no longer available")
@@ -266,6 +291,8 @@ def remove_member(classroom, account):
             and not (room["role"] == "instructor" and target["role"] == "member")
         ):
             raise AccessError(403, "Cannot remove this classroom member")
+        if room["role"] == "instructor" and account != get_current_user().id:
+            _require_seat(db, room["owner"], get_current_user().id)
         db.execute("DELETE FROM members WHERE classroom=? AND account=?", (classroom, account))
 
 

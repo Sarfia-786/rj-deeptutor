@@ -155,6 +155,52 @@ def test_instructor_shares_are_read_only_and_revocable(client, as_user):
         assert client.delete(url).status_code == 403
         assert client.post(room + "/shares", json={"name": "Mechanics"}).status_code == 403
     with as_user("teacher"):
+        plans.set_user_plan("teacher", "team", seat_limit=2)
+    with as_user("learner"):
+        assert client.get(url + "/documents").status_code == 402
+        assert client.get(url + "/file", params={"name": "notes.txt"}).status_code == 402
+    with as_user("teacher"):
         assert client.delete(room + "/members/instructor").status_code == 204
     with as_user("learner"):
         assert client.get(url + "/documents").status_code == 404
+
+
+def test_seat_reduction_suspends_excess_accounts_across_rooms_and_recovers(client, as_user):
+    with as_user("teacher"):
+        first = create(client, 5)
+        second = create(client, 5)
+        one = invite(client, first)
+        two = invite(client, second)
+        three = invite(client, second, "instructor")
+        pending = invite(client, first)
+    with as_user("early"):
+        join(client, one).raise_for_status()
+        join(client, two).raise_for_status()
+    with as_user("late"):
+        join(client, three).raise_for_status()
+    with as_user("teacher"):
+        plans.set_user_plan("teacher", "team", seat_limit=2)
+        assert client.get(second).status_code == 200
+        assert client.post(first + "/invites", json={}).status_code == 402
+    with as_user("early"):
+        assert len(client.get(ROOT).json()) == 2
+        assert client.get(first).status_code == 200
+        assert client.get(second).status_code == 200
+    with as_user("late"):
+        assert client.get(ROOT).json() == []
+        assert client.get(second).status_code == 402
+        assert client.delete(second + "/members/early").status_code == 402
+        assert join(client, three).status_code == 402
+    with as_user("waiting"):
+        assert join(client, pending).status_code == 402
+    with as_user("teacher"):
+        plans.set_user_plan("teacher", "team", seat_limit=1)
+        assert client.get(first).status_code == 200
+    with as_user("early"):
+        assert client.get(first).status_code == 402
+    with as_user("teacher"):
+        plans.set_user_plan("teacher", "team", seat_limit=4)
+    with as_user("late"):
+        assert client.get(second).json()["role"] == "instructor"
+    with as_user("waiting"):
+        assert join(client, pending).status_code == 200
