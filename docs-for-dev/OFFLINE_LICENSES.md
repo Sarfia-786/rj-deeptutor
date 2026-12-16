@@ -51,3 +51,44 @@ A successful response contains the persisted `plan` with `source` set to `licens
 For hosted billing, set `DEEPTUTOR_STRIPE_SECRET_KEY`, `DEEPTUTOR_STRIPE_WEBHOOK_SECRET`, `DEEPTUTOR_STRIPE_PRO_PRICE_ID`, `DEEPTUTOR_STRIPE_TEAM_PRICE_ID`, and `DEEPTUTOR_STRIPE_APP_URL` in the API process. Use recurring prices and the public origin of the web app. Enable the customer portal in Stripe. Configure the signed webhook destination to deliver `checkout.session.completed`, `customer.subscription.updated`, and `customer.subscription.deleted` to `/api/billing/webhooks/stripe`.
 
 An authenticated account can post `{"tier":"pro"}` or `{"tier":"team"}` to `/api/billing/checkout` and open the returned `url`. Use two distinct price IDs. Checkout links a single Stripe customer to the account before payment. Reopening the same plan reuses the pending link. Selecting the other plan expires that link first. After subscription confirmation, `POST /api/billing/portal` returns its management URL. The webhook stores event receipts and customer associations locally in `data/system/stripe.sqlite3`.
+
+## Classroom seats
+
+A Team account can create a classroom under **Settings → Classrooms** and invite instructors or members. The owner sponsors the seats, so learners can join with their existing accounts. Seats are pooled across the owner's classrooms. The owner counts once, each enrolled account counts once, and each unused invitation reserves one seat. Revoking an invitation or reaching its seven-day expiry releases the reservation. A Team license with a custom seat count uses that limit.
+
+If the seat limit falls, the owner keeps a seat. The remaining seats go to distinct accounts in the order of their earliest current enrollment across the owner's classrooms. Members above the limit temporarily lose classroom access, including direct downloads. Their memberships remain intact and access resumes automatically when seats become available.
+
+Owners and instructors can share documents from a locally managed knowledge base in their account library. Members can list and download shared documents. Removing the member revokes future downloads. Removing an instructor also revokes that instructor's shares and outstanding invitations. Classroom membership, invitations and share references are stored in `data/system/classrooms.sqlite3`.
+
+## Referral rewards
+
+Signed-in learners can share the code shown under Settings → Billing. Redeeming a
+friend's code before the first tutor turn gives each account five extra turns
+through midnight UTC. A successful sponsor can keep inviting learners but can
+no longer redeem someone else's code. Renewals, plan tiers and seat limits keep
+their usual billing rules.
+
+`GET /api/billing/referral` returns the account's reusable code, eligibility,
+successful invitation count, today's earned turns, and any prior receipt.
+`POST /api/billing/referral/redeem` accepts `{"code": "..."}` and returns
+the reward and its UTC deadline. Repeating the same redemption returns its
+original receipt. The receipt and both quota credits commit together in the
+local usage database.
+
+## Personal model providers
+
+Open Settings → Billing → Personal model providers, select OpenAI, OpenRouter,
+or Groq, and enter the provider's model identifier and your own API key.
+Select the saved model in the tutor's model picker. A Free account can use
+one key per provider. Pro, Team and admin accounts can add multiple keys and
+an optional economy model. Interactive turns use the primary model. Background
+tasks such as titles and hints use the economy model while the paid entitlement
+is active. The provider's existing round-robin and HTTP 429 retry logic handles
+the active keys.
+
+`GET /api/settings/byok` lists supported providers, model names and saved key
+counts. `PUT /api/settings/byok/{provider}` accepts `model`, optional
+`economy_model` and optional `keys`. Omitting keys preserves those already
+saved. `DELETE /api/settings/byok/{provider}` revokes that selection. Keys
+live in the owner's private secrets directory. Only a reference travels with
+the chat. New requests after a downgrade use the primary model and first key.

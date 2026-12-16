@@ -7,7 +7,8 @@
   "paths": [
     "deeptutor/api",
     "deeptutor/services/billing",
-    "deeptutor/services/exports"
+    "deeptutor/services/exports",
+    "deeptutor/services/shares"
   ],
   "capabilities": {},
   "loops": {},
@@ -89,6 +90,39 @@
       },
       "auth": "learning",
       "order": 569
+    },
+    {
+      "reference": "deeptutor.api.routers.workspaces:router",
+      "options": {
+        "prefix": "/api/team-workspaces",
+        "tags": [
+          "team-workspaces"
+        ]
+      },
+      "auth": "authenticated",
+      "order": 570
+    },
+    {
+      "reference": "deeptutor.api.routers.public_shares:router",
+      "options": {
+        "prefix": "/api/share-links",
+        "tags": [
+          "public-shares"
+        ]
+      },
+      "auth": "authenticated",
+      "order": 571
+    },
+    {
+      "reference": "deeptutor.api.routers.public_shares:public_router",
+      "options": {
+        "prefix": "/api/shares",
+        "tags": [
+          "public-shares"
+        ]
+      },
+      "auth": "public",
+      "order": 572
     },
     {
       "reference": "deeptutor.api.routers.file_preview:router",

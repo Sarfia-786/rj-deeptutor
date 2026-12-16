@@ -15,6 +15,8 @@ from deeptutor.multi_user.plans import (
 )
 from deeptutor.services.file_io import interprocess_file_lock
 
+REFERRAL_BONUS = "referral_bonus_turns"
+
 
 class QuotaExceeded(AccessError):
     def __init__(self, resource: str, limit: int, reset_at: str | None):
@@ -29,14 +31,14 @@ class QuotaExceeded(AccessError):
         }
 
 
-def _window():
+def utc_usage_window():
     today = datetime.now(timezone.utc).date()
     tomorrow = today + timedelta(days=1)
     return today.isoformat(), f"{tomorrow.isoformat()}T00:00:00Z"
 
 
 @contextmanager
-def _ledger():
+def usage_ledger():
     paths.SYSTEM_ROOT.mkdir(parents=True, exist_ok=True)
     with (
         closing(sqlite3.connect(paths.SYSTEM_ROOT / "billing-usage.sqlite3", timeout=15)) as db,
@@ -51,10 +53,18 @@ def _ledger():
 
 def _charge(resource, limit):
     user = get_current_user()
-    day, reset = _window()
-    with _ledger() as db:
+    with usage_ledger() as db:
+        db.execute("BEGIN IMMEDIATE")
+        day, reset = utc_usage_window()
         key = (user.id, day, resource)
         db.execute("INSERT OR IGNORE INTO usage VALUES (?, ?, ?, 0)", key)
+        if resource == "turns" and limit is not None:
+            bonus = db.execute(
+                "SELECT used FROM usage WHERE user_id=? AND day=? AND resource=?",
+                (user.id, day, REFERRAL_BONUS),
+            ).fetchone()
+            if bonus:
+                limit += bonus[0]
         updated = db.execute(
             "UPDATE usage SET used = used + 1 WHERE user_id=? AND day=? "
             "AND resource=? AND (? IS NULL OR used < ?)",
@@ -72,7 +82,7 @@ def reserve_turn():
 
 def refund_turn(receipt) -> None:
     if receipt is not None:
-        with _ledger() as db:
+        with usage_ledger() as db:
             db.execute(
                 "UPDATE usage SET used = used - 1 WHERE user_id=? AND day=? "
                 "AND resource=? AND used > 0",
@@ -112,8 +122,8 @@ def knowledge_base_slot():
 
 def current_usage():
     ent = resolve_current_user_entitlements()
-    day, reset = _window()
-    with _ledger() as db:
+    day, reset = utc_usage_window()
+    with usage_ledger() as db:
         values = dict(
             db.execute(
                 "SELECT resource, used FROM usage WHERE user_id=? AND day=?", (ent["user_id"], day)
@@ -125,7 +135,9 @@ def current_usage():
         "reset_at": reset,
         "turns": {
             "used": values.get("turns", 0),
-            "limit": None if ent["is_admin"] else limits["daily_turn_limit"],
+            "limit": None
+            if ent["is_admin"]
+            else limits["daily_turn_limit"] + values.get(REFERRAL_BONUS, 0),
         },
         "knowledge_bases": {
             "used": owned_knowledge_base_count(),
