@@ -94,7 +94,12 @@ class _Text(HTMLParser):
 
     def handle_starttag(self, tag, attrs):
         attr = dict(attrs)
-        if tag not in self.void and (self.skipped or tag in self.hidden or _hidden(attr)):
+        if tag not in self.void and (
+            self.skipped
+            or tag in self.hidden
+            or (tag == "details" and "open" not in attr)
+            or _hidden(attr)
+        ):
             self.skipped.append(tag)
         if not self.skipped and tag in {"p", "div", "br", "li", "tr", "pre"}:
             self.parts.append("\n")
@@ -115,11 +120,11 @@ _PRIVATE_KEY = re.compile(
     r"-----BEGIN [A-Z ]*PRIVATE KEY-----.*?(?:-----END [A-Z ]*PRIVATE KEY-----|\Z)", re.S
 )
 _CREDENTIAL_LINE = re.compile(
-    r"""(?i)(?:\b|(?<=_))(?:authorization|api[-_ ]?key|password|client[-_ ]?secret|"""
-    r"""(?:access|refresh|auth)[-_ ]?token|(?:secret(?:[-_ ]?access)?|private)[-_ ]?key)\b["']?\s*[:=]"""
+    r"""(?i)(?:\b|(?<=_))(?:authorization|api[-_ ]?keys?|password|client[-_ ]?secret|"""
+    r"""(?:(?:access|refresh|auth)[-_ ]?)?token|secret|(?:secret(?:[-_ ]?access)?|private)[-_ ]?key)\b["']?\s*[:=]"""
 )
 _PRIVATE_TEXT = re.compile(
-    r"(?i)\b(?:bearer\s+[\w.=/+\-]+|sk-[\w-]{8,}|gh[pousr]_[\w]{10,}|github_pat_[\w]+|eyJ[\w-]+\.[\w-]+\.[\w-]+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:https?|file)://[^\s<>]+)"
+    r"(?i)\b(?:bearer\s+[\w.=/+\-]+|sk-[\w-]{8,}|(?:sk|rk)_(?:live|test)_[\w]+|whsec_[\w]+|hf_[a-z0-9]{16,}|gh[pousr]_[\w]{10,}|github_pat_[\w]+|eyJ[\w-]+\.[\w-]+\.[\w-]+|[\w.+-]+@[\w.-]+\.[a-z]{2,}|(?:https?|file)://[^\s<>]+)"
 )
 
 
