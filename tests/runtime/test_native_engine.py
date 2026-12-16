@@ -252,9 +252,28 @@ async def test_native_cancel_and_worker_loss_never_replay(native):
     assert len(native.requests) == 3
 
 
+@pytest.fixture
+def native_transport_defaults(monkeypatch):
+    """Exercise the local HTTP worker independently of host proxy and TLS settings."""
+    for name in (
+        "HTTP_PROXY",
+        "HTTPS_PROXY",
+        "ALL_PROXY",
+        "http_proxy",
+        "https_proxy",
+        "all_proxy",
+        "SSL_CERT_FILE",
+        "SSL_CERT_DIR",
+    ):
+        monkeypatch.delenv(name, raising=False)
+    monkeypatch.setattr(
+        "deeptutor.services.config.load_system_settings", lambda: {"disable_ssl_verify": False}
+    )
+
+
 @pytest.mark.asyncio
 async def test_native_history_uses_selected_branch_and_advances_summary_only_for_summarized_rows(
-    native, monkeypatch
+    native, monkeypatch, native_transport_defaults
 ):
     from deeptutor.services.llm.config import LLMConfig
     from deeptutor.services.session import context_builder as module
@@ -301,26 +320,13 @@ async def test_native_history_uses_selected_branch_and_advances_summary_only_for
     assert any("branch-specific-11" in str(m["content"]) for m in result.model_history)
 
 
-def test_unsupported_providers_are_routed_before_native_effects(monkeypatch):
+def test_unsupported_providers_are_routed_before_native_effects(
+    monkeypatch, native_transport_defaults
+):
     from dataclasses import replace
 
     from deeptutor.runtime.ts_engine.config import compatibility_reason
     from deeptutor.services.llm.config import LLMConfig
-
-    for name in (
-        "HTTP_PROXY",
-        "HTTPS_PROXY",
-        "ALL_PROXY",
-        "http_proxy",
-        "https_proxy",
-        "all_proxy",
-        "SSL_CERT_FILE",
-        "SSL_CERT_DIR",
-    ):
-        monkeypatch.delenv(name, raising=False)
-    monkeypatch.setattr(
-        "deeptutor.services.config.load_system_settings", lambda: {"disable_ssl_verify": False}
-    )
 
     config = LLMConfig(
         binding="openai", model="gpt-4o-mini", api_key="fixture", base_url="http://fixture/v1"
