@@ -47,7 +47,7 @@ function toStreamEvent(event: ServerEvent): StreamEvent | null {
     // pending forever. A failed subscription can still recover its live turn.
     const terminal = new Set([
       "plan_upgrade_required",
-      "start_turn_rejected", NO_LLM_ACCESS, "regenerate_rejected", "invalid_command",
+      "quota_exceeded", "start_turn_rejected", NO_LLM_ACCESS, "regenerate_rejected", "invalid_command",
       "invalid_json", "unsupported_protocol_version", "unknown_message_type",
     ]).has(event.error_code);
     return {

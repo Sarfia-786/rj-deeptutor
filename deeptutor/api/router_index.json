@@ -1,5 +1,5 @@
 {
-  "fingerprint": "b97f317d045a9136edc2342e39db2e451c9576f3ac806270e181935419836a42",
+  "fingerprint": "b71b56bc0fc1d536c817e742f3b9f0ee14861be155663c11b6ebc93e8ec792ce",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -425,6 +425,22 @@
     ],
     "deeptutor.api.routers.billing:router": [
       {
+        "path": "/referral",
+        "name": "referral_summary",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/referral/redeem",
+        "name": "redeem_referral",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
         "path": "/plans",
         "name": "get_billing_plans",
         "kind": "http",
@@ -479,9 +495,203 @@
         "methods": [
           "PUT"
         ]
+      },
+      {
+        "path": "/checkout",
+        "name": "create_checkout",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/portal",
+        "name": "create_portal",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      }
+    ],
+    "deeptutor.api.routers.billing:webhook_router": [
+      {
+        "path": "/webhooks/stripe",
+        "name": "stripe_webhook",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      }
+    ],
+    "deeptutor.api.routers.exports:router": [
+      {
+        "path": "/{source}/{key}",
+        "name": "download",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      }
+    ],
+    "deeptutor.api.routers.workspaces:router": [
+      {
+        "path": "",
+        "name": "list_classrooms",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "",
+        "name": "create_classroom",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/join",
+        "name": "join",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/{room}",
+        "name": "overview",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/{room}",
+        "name": "rename",
+        "kind": "http",
+        "methods": [
+          "PATCH"
+        ]
+      },
+      {
+        "path": "/{room}",
+        "name": "remove",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      },
+      {
+        "path": "/{room}/invites",
+        "name": "create_invite",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/{room}/invites/{key}",
+        "name": "revoke_invite",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      },
+      {
+        "path": "/{room}/members/{account}",
+        "name": "change_role",
+        "kind": "http",
+        "methods": [
+          "PATCH"
+        ]
+      },
+      {
+        "path": "/{room}/members/{account}",
+        "name": "remove_member",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      },
+      {
+        "path": "/{room}/shares",
+        "name": "share_library",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "/{room}/shares/{key}",
+        "name": "unshare",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      },
+      {
+        "path": "/{room}/shares/{key}/documents",
+        "name": "documents",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/{room}/shares/{key}/file",
+        "name": "download",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      }
+    ],
+    "deeptutor.api.routers.public_shares:router": [
+      {
+        "path": "/preview",
+        "name": "preview",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "",
+        "name": "publish",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "",
+        "name": "list_owned",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/{token}",
+        "name": "revoke",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
       }
     ],
     "deeptutor.api.routers.question:router": [],
+    "deeptutor.api.routers.public_shares:public_router": [
+      {
+        "path": "/{token}",
+        "name": "read_public",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      }
+    ],
     "deeptutor.api.routers.knowledge:router": [
       {
         "path": "/knowledge-bases/health",
@@ -3603,6 +3813,30 @@
       }
     ],
     "deeptutor.api.routers.settings:router": [
+      {
+        "path": "/byok",
+        "name": "personal_providers",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/byok/{provider}",
+        "name": "save_personal_provider",
+        "kind": "http",
+        "methods": [
+          "PUT"
+        ]
+      },
+      {
+        "path": "/byok/{provider}",
+        "name": "delete_personal_provider",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      },
       {
         "path": "",
         "name": "get_settings",
