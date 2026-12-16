@@ -29,6 +29,7 @@ function ProviderForm() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [revision, refresh] = useState(0)
+  const loadError = t('Unable to load billing details.')
   const existing = inventory?.providers.find(row => row.provider === provider)
 
   function select(name: string, data: Inventory) {
@@ -45,6 +46,9 @@ function ProviderForm() {
     requestJson<Inventory>(endpoint, { signal: controller.signal })
       .then(data => {
         if (controller.signal.aborted) return
+        if (!Array.isArray(data?.providers) || !Array.isArray(data.supported) || !data.supported.length) {
+          throw new Error(loadError)
+        }
         setInventory(data)
         select(data.providers[0]?.provider ?? data.supported[0], data)
       })
@@ -52,7 +56,7 @@ function ProviderForm() {
         if (!controller.signal.aborted) setError(e.message)
       })
     return () => controller.abort()
-  }, [revision])
+  }, [revision, loadError])
 
   async function save(remove: boolean) {
     setBusy(true)

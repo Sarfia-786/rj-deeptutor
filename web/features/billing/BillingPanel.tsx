@@ -34,6 +34,9 @@ export default function BillingPanel() {
     ])
       .then(([catalog, me]) => {
         if (!controller.signal.aborted) {
+          if (!Array.isArray(catalog?.plans) || !me?.plan?.metadata) {
+            throw new Error('Invalid billing response')
+          }
           setPlans(catalog.plans)
           setAccount(me)
         }

@@ -48,3 +48,13 @@ it('submits personal keys, then clears the credential inputs', async () => {
   await waitFor(() => expect(screen.queryByText('Remove provider')).toBeNull())
   expect(requestVoid).toHaveBeenCalledWith('/api/settings/byok/openrouter', { method: 'DELETE' })
 })
+
+it('offers a retry before rendering a malformed provider inventory', async () => {
+  vi.mocked(requestJson)
+    .mockResolvedValueOnce({})
+    .mockResolvedValueOnce({ supported: ['openai'], providers: [] })
+  render(<PersonalProviders />)
+  expect(await screen.findByRole('alert')).toHaveTextContent('Unable to load billing details.')
+  fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+  expect(await screen.findByLabelText('Primary chat model')).toBeVisible()
+})
