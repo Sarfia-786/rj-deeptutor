@@ -67,6 +67,16 @@ class SubmissionReplacementResponse(BaseModel):
     turn: dict[str, Any]
 
 
+@router.post("/turns")
+async def start_session_turn(body: TurnRequest):
+    """Admit a durable turn using the same account quotas as WebSocket chat."""
+    try:
+        session, turn = await _turn_application_service().start_turn(body)
+    except RuntimeError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"session_id": session["id"], "turn": turn}
+
+
 @router.post("/submission-replacement", response_model=SubmissionReplacementResponse)
 async def replace_submission(body: SubmissionReplacementRequest):
     """Resolve admission atomically before an edited retry is sent."""

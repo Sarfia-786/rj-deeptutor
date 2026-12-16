@@ -47,6 +47,7 @@ async def unified_websocket(ws: WebSocket) -> None:
     from deeptutor.api.routers.auth import ws_auth_failed, ws_require_auth
     from deeptutor.app.container import get_application_container
     from deeptutor.multi_user.context import reset_current_user
+    from deeptutor.multi_user.usage_metering import QuotaExceeded
 
     user_token = await ws_require_auth(ws)
     if user_token is ws_auth_failed:
@@ -74,12 +75,13 @@ async def unified_websocket(ws: WebSocket) -> None:
         except Exception:
             closed = True
 
-    async def send_upgrade(exc: PlanEntitlementError, session_id: str) -> None:
+    async def send_upgrade(exc: PlanEntitlementError | QuotaExceeded, session_id: str) -> None:
+        payload = exc.payload if isinstance(exc, QuotaExceeded) else exc.to_payload()
         await safe_send(
             {
-                **exc.to_payload(),
+                **payload,
                 "type": "protocol_error",
-                "error_code": exc.code,
+                "error_code": payload["code"],
                 "retryable": False,
                 "session_id": session_id,
                 "turn_id": "",
@@ -240,7 +242,7 @@ async def unified_websocket(ws: WebSocket) -> None:
                             if key not in {"type", "protocol_version"}
                         }
                     )
-                except PlanEntitlementError as exc:
+                except (PlanEntitlementError, QuotaExceeded) as exc:
                     await send_upgrade(exc, str(msg.get("session_id") or ""))
                     continue
                 except NoLlmAccess as exc:
@@ -360,7 +362,7 @@ async def unified_websocket(ws: WebSocket) -> None:
                 overrides = msg.get("overrides") if isinstance(msg.get("overrides"), dict) else None
                 try:
                     _, turn = await turns.regenerate_last_turn(session_id, overrides=overrides)
-                except PlanEntitlementError as exc:
+                except (PlanEntitlementError, QuotaExceeded) as exc:
                     await send_upgrade(exc, session_id)
                     continue
                 except (RuntimeError, WorkspaceError) as exc:

@@ -505,6 +505,13 @@ async def require_auth(
     return payload
 
 
+async def require_signed_in(payload: TokenPayload | None = Depends(require_auth)) -> TokenPayload:
+    """Require a real account, including on installations that allow local guest access."""
+    if payload is None:
+        raise HTTPException(401, "Sign in to use this feature")
+    return payload
+
+
 def _install_request_workspace(request) -> None:
     from deeptutor.services.workspace.context import install_workspace_scope
     from deeptutor.services.workspace.models import WorkspaceError
@@ -688,6 +695,9 @@ _LEARNER_SETTINGS_WRITE_ROUTES = frozenset(
         # caller's OWN workspace (interface.json) — saving theme/language is
         # safe for learning accounts.
         ("PUT", "/api/settings/ui"),
+        ("GET", "/api/settings/byok"),
+        ("PUT", "/api/settings/byok/{provider}"),
+        ("DELETE", "/api/settings/byok/{provider}"),
         *_PERSONAL_PAGE_ROUTES,
         # Per-user settings draft document. Applying a draft to the runtime
         # catalog stays admin-gated in the endpoint itself.
@@ -729,6 +739,8 @@ def _learning_surface_for_path(
         ("/api/chat", "chat"),
         ("/api/question", "chat"),
         ("/api/question-notebook", "chat"),
+        ("/api/exports/question-banks", "chat"),
+        ("/api/exports/mastery-paths", "chat"),
         ("/api/sessions", "chat"),
         # Task cards are private to the learner's current content workspace.
         ("/api/task-board", "chat"),
