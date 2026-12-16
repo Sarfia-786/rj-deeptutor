@@ -12,8 +12,10 @@ from collections.abc import Awaitable, Callable
 import logging
 from typing import Any, cast
 
+from deeptutor.services.byok import is_reference
+
 from .capabilities import supports_vision
-from .config import LLMConfig, get_llm_config
+from .config import LLMConfig, get_llm_config, get_scoped_llm_config
 
 
 def build_model_func_for_config(
@@ -99,7 +101,7 @@ class LLMClient:
         self.logger = logging.getLogger(__name__)
 
         # Keep OPENAI_* env vars aligned for libraries that still read from env.
-        if configure_env:
+        if configure_env and not is_reference(getattr(self.config, "api_key", None)):
             self._setup_openai_env_vars()
 
     def _setup_openai_env_vars(self) -> None:
@@ -222,6 +224,9 @@ def get_llm_client(config: LLMConfig | None = None) -> LLMClient:
         LLMClient instance
     """
     global _client
+    scoped = config or get_scoped_llm_config()
+    if scoped is not None and is_reference(getattr(scoped, "api_key", None)):
+        return LLMClient(scoped, configure_env=False)
     if _client is None:
         _client = LLMClient(config)
     return _client
