@@ -48,9 +48,11 @@ def join(client, token):
 
 def test_crud_and_spent_invitation(client, as_user):
     with as_user("teacher"):
-        assert (
-            client.post(ROOT, json={"name": "Free class"}).json()["code"] == "plan_upgrade_required"
-        )
+        denied = client.post(ROOT, json={"name": "Free class"})
+        assert denied.status_code == 402
+        assert denied.json()["code"] == "plan_upgrade_required"
+        assert denied.json()["required_tier"] == "team"
+        assert denied.json()["upgrade_url"] == "/settings/billing"
         room = create(client)
         assert client.patch(room, json={"name": "Electronics"}).status_code == 204
         assert client.get(ROOT).json()[0]["name"] == "Electronics"

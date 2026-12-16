@@ -25,3 +25,20 @@ it('surfaces a replay failure without declaring the backend turn finished', () =
   fixture.receive({ type: 'protocol_error', protocol_version: '2.0', error_code: 'subscription_failed', message: 'Retry subscription', retryable: true, session_id: 'chat', turn_id: 'turn' })
   expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', metadata: expect.objectContaining({ turn_terminal: false }) }))
 })
+
+it.each(['plan_upgrade_required', 'quota_exceeded'])(
+  'ends the pending stream when the server rejects admission with %s',
+  code => {
+    const onEvent = vi.fn()
+    new UnifiedTurnClient(onEvent)
+    fixture.receive({
+      type: 'protocol_error', protocol_version: '2.0', error_code: code,
+      message: 'Cannot start this turn', retryable: false, session_id: 'chat', turn_id: '',
+    })
+    expect(onEvent).toHaveBeenCalledTimes(1)
+    expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error', content: 'Cannot start this turn', session_id: 'chat',
+      metadata: expect.objectContaining({ turn_terminal: true, status: 'failed', reason: code }),
+    }))
+  }
+)
