@@ -1,11 +1,12 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { expect, it, vi } from "vitest";
 import { SidebarShell } from "@/components/sidebar/SidebarShell";
+import { ClassicSidebarShell } from "@/features/ui-layout/classic/ClassicSidebarShell";
 
 const fixture = vi.hoisted(() => ({ push: vi.fn(), close: vi.fn() }));
 
 // Billing has its own API-backed component tests. Keep sidebar navigation isolated.
-vi.mock("@/features/billing/BillingPanel", () => ({ SidebarUsage: () => null }));
+vi.mock("@/features/billing/UsageMeter", () => ({ SidebarUsage: () => null }));
 
 vi.mock("@/hooks/useAuthStatus", () => ({
   useAuthStatus: () => ({
@@ -148,4 +149,30 @@ it("resizes with the keyboard, persists across mounts, and resets on double clic
   );
   fireEvent.doubleClick(restored);
   expect(restored).toHaveAttribute("aria-valuenow", "272");
+});
+
+it("keeps the classic sidebar's fallback history selectable after it loads", async () => {
+  const onSelect = vi.fn();
+  render(
+    <ClassicSidebarShell
+      showSessions
+      sessions={[
+        {
+          id: "classic-1",
+          session_id: "classic-1",
+          title: "Classic conversation",
+          created_at: 1,
+          updated_at: 1,
+          message_count: 1,
+          last_message: "Hello",
+        },
+      ]}
+      onSelectSession={onSelect}
+      onRenameSession={vi.fn()}
+      onDeleteSession={vi.fn()}
+    />,
+  );
+
+  fireEvent.click(await screen.findByText("Classic conversation", {}, { timeout: 5_000 }));
+  expect(onSelect).toHaveBeenCalledWith("classic-1");
 });

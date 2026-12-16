@@ -13,6 +13,8 @@ import os
 import threading
 from typing import Any
 
+from deeptutor.services import byok
+from deeptutor.services.keypool import account_api_keys
 from deeptutor.services.llm.config import LLMConfig, get_llm_config
 from deeptutor.services.llm.provider_core.base import GenerationSettings, LLMProvider
 from deeptutor.services.provider_registry import effective_backend, find_by_name
@@ -42,6 +44,12 @@ def _secret_fingerprint(value: str | list[str] | None) -> str:
 def _provider_cache_key(config: LLMConfig, loop: asyncio.AbstractEventLoop) -> tuple[Any, ...]:
     headers = json.dumps(config.extra_headers or {}, sort_keys=True, separators=(",", ":"))
     owner_identity = ""
+    credentials = account_api_keys(config.api_key)
+    if byok.is_reference(credentials):
+        owner_identity = credentials
+        credentials = byok.client_keys(
+            credentials, config.binding, config.effective_url, config.model, config.extra_headers
+        )
     spec = find_by_name(config.provider_name or config.binding)
     if spec and spec.backend == "github_copilot":
         from deeptutor.services.github_copilot_storage import get_github_copilot_storage
@@ -53,7 +61,7 @@ def _provider_cache_key(config: LLMConfig, loop: asyncio.AbstractEventLoop) -> t
         config.provider_name or config.binding,
         config.provider_mode,
         config.model,
-        _secret_fingerprint(config.api_key),
+        _secret_fingerprint(credentials),
         config.effective_url or config.base_url or "",
         config.api_version or "",
         headers,
@@ -76,6 +84,21 @@ def _build_runtime_provider(
 ) -> LLMProvider:
     """Construct one provider, importing only the selected backend SDK."""
     provider_name = llm_config.provider_name or llm_config.binding
+    if byok.is_reference(llm_config.api_key):
+        keys = byok.client_keys(
+            llm_config.api_key,
+            provider_name,
+            llm_config.effective_url,
+            llm_config.model,
+            llm_config.extra_headers,
+        )
+        llm_config = llm_config.model_copy(update={"api_key": keys})
+        configure_env = False
+        native_enabled = False
+    elif isinstance(llm_config.api_key, list):
+        keys = account_api_keys(llm_config.api_key)
+        if keys is not llm_config.api_key:
+            llm_config = llm_config.model_copy(update={"api_key": keys or ""})
     api_key = llm_config.get_api_key()
     spec = find_by_name(provider_name)
     backend = effective_backend(spec, llm_config.api_format)
