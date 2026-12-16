@@ -403,6 +403,14 @@ async def access_error_handler(request: Request, exc: AccessError):
     return JSONResponse(status_code=exc.status_code, content={"detail": exc.detail})
 
 
+from deeptutor.multi_user.plans import PlanEntitlementError
+
+
+@app.exception_handler(PlanEntitlementError)
+async def plan_entitlement_handler(request: Request, exc: PlanEntitlementError):
+    return JSONResponse(status_code=402, content=exc.to_payload())
+
+
 @app.exception_handler(ModuleUnavailable)
 async def module_unavailable_handler(request: Request, exc: ModuleUnavailable):
     return JSONResponse(status_code=409, content={"detail": str(exc)})

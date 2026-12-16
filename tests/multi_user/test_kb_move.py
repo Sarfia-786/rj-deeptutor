@@ -554,3 +554,33 @@ async def test_upload_to_moved_kb_background_task_uses_its_storage_scope(as_user
             assert (target_root / "atlas" / "raw" / "new.txt").read_bytes() == b"second source"
         assert "atlas" not in current_kb_manager()._load_config()["knowledge_bases"]
         assert not (account_root / "atlas").exists()
+
+
+def test_archive_and_restore_cannot_bypass_account_quota(as_user):
+    from deeptutor.multi_user.usage_metering import (
+        QuotaExceeded,
+        current_usage,
+        knowledge_base_slot,
+    )
+    from deeptutor.services.workspace.knowledge import knowledge_catalog
+
+    with as_user("reader"):
+        workspaces = ContentWorkspaceService()
+        destination = workspaces.create_workspace("Lessons")["workspace_id"]
+        with workspace_context(destination), knowledge_base_slot():
+            _make_kb("Biology", b"notes")
+        with knowledge_base_slot():
+            _make_kb("Math", b"notes")
+        capacity = {"used": 2, "limit": 2}
+        assert current_usage()["knowledge_bases"] == capacity
+        workspaces.update_workspace(destination, archived=True)
+        assert [item["name"] for item in knowledge_catalog()] == ["Math"]
+        assert current_usage()["knowledge_bases"] == capacity
+        with pytest.raises(QuotaExceeded):
+            with knowledge_base_slot():
+                pytest.fail("archiving must not free a slot")
+        workspaces.update_workspace(destination, archived=False)
+        assert current_usage()["knowledge_bases"] == capacity
+        assert {item["name"] for item in knowledge_catalog()} == {"Biology", "Math"}
+    with as_user("other"):
+        assert current_usage()["knowledge_bases"]["used"] == 0
