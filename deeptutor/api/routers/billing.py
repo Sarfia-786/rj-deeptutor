@@ -33,7 +33,9 @@ class UpdateUserPlanRequest(BaseModel):
     status: str = Field("active", description="active, trialing, past_due, or canceled")
     source: str = Field("admin", description="default, admin, stripe, license_key, or referral")
     expires_at: str | None = Field(None, description="Optional ISO-8601 UTC expiration timestamp")
-    seat_limit: int | None = Field(None, ge=1, description="Optional custom team seat cap")
+    seat_limit: int | None = Field(
+        None, strict=True, ge=1, description="Optional custom team seat cap"
+    )
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
@@ -144,6 +146,8 @@ async def update_admin_user_plan(user_id: str, body: UpdateUserPlanRequest) -> d
         )
     except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except OSError as exc:
+        raise HTTPException(503, "Plan storage is temporarily unavailable.") from exc
 
     log_admin_action(
         "billing.plan.update",
