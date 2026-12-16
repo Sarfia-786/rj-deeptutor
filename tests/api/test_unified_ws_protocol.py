@@ -161,3 +161,36 @@ def test_ws_reports_missing_llm_access(protocol_client, monkeypatch, tmp_path, s
     assert frame["error_code"] == "no_llm_access"
     assert frame["retryable"] is False
     assert "administrator" in frame["message"]
+
+
+@pytest.mark.parametrize(
+    ("method", "command"),
+    [
+        ("start_turn", {"type": "start_turn", "content": "What is gravity?"}),
+        ("regenerate_last_turn", {"type": "regenerate"}),
+    ],
+)
+def test_quota_rejection_keeps_reset_time_and_connection(
+    protocol_client, monkeypatch, method, command
+):
+    from deeptutor.multi_user.usage_metering import QuotaExceeded
+
+    client, turns = protocol_client
+    reset = "2030-01-02T00:00:00Z"
+
+    async def reject(*args, **kwargs):
+        raise QuotaExceeded("turns", 25, reset)
+
+    monkeypatch.setattr(turns, method, reject, raising=False)
+    with client.websocket_connect("/ws") as socket:
+        socket.send_json({"protocol_version": "2.0", "session_id": "class", **command})
+        frame = socket.receive_json()
+        assert frame["type"] == "protocol_error"
+        assert frame["code"] == frame["error_code"] == "quota_exceeded"
+        assert frame["resource"] == "turns" and frame["limit"] == 25
+        assert frame["reset_at"] == reset
+        assert frame["upgrade_url"] == "/settings/billing"
+        assert frame["session_id"] == "class" and frame["turn_id"] == ""
+        assert frame["retryable"] is False
+        socket.send_json({"type": "ping", "protocol_version": "2.0"})
+        assert socket.receive_json()["type"] == "pong"

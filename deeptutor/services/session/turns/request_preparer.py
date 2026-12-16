@@ -387,6 +387,12 @@ class TurnRequestPreparer:
         except PermissionError as exc:
             raise RuntimeError(str(exc)) from exc
 
+        # All transports, including regeneration, use this admission path.
+        # Check the resolved mode before taking a lease or charging a turn.
+        from deeptutor.multi_user.plans import require_capability_entitlement
+
+        require_capability_entitlement(capability)
+
         payload.pop("timed_media_id", None)
         payload.pop("timed_media_viewport", None)
         try:
