@@ -15,6 +15,7 @@ from urllib.parse import quote, urlsplit
 import httpx
 
 from deeptutor.multi_user import paths, plans
+from deeptutor.services.file_io import interprocess_file_lock
 
 
 class BillingUnavailable(RuntimeError):
@@ -84,35 +85,97 @@ def _customer(user_id):
         return row[0] if row else None
 
 
+def _checkout_customer(user_id, account):
+    customer = _customer(user_id)
+    if customer:
+        return customer
+    # Retries after a lost response must link the same Customer. Persist the
+    # association before Stripe can ever accept a payment for this account.
+    customer = _stripe(
+        "POST",
+        "customers",
+        data={"metadata[deeptutor_user_id]": user_id},
+        idempotency_key="deeptutor-customer-" + account,
+    )["id"]
+    with _store() as db:
+        db.execute("INSERT OR IGNORE INTO customers VALUES (?,?)", (user_id, customer))
+    linked = _customer(user_id)
+    if not linked:
+        raise BillingUnavailable("Stripe customer association failed.")
+    return linked
+
+
 def checkout(user_id, tier):
-    saved = plans.get_user_plan(user_id)
-    if saved.source == "stripe" and saved.effective_tier() != "free":
-        raise ValueError("Manage your existing subscription in the customer portal.")
-    price = _prices().get(tier)
-    if not price:
+    prices = _prices()
+    price = prices.get(tier)
+    if not price or prices["pro"] == prices["team"]:
         raise BillingUnavailable("Stripe checkout is unavailable for this tier.")
     url = _return_url()
+    account = hashlib.sha256(user_id.encode()).hexdigest()
+    # Serialize this account only, including across API workers. No SQLite
+    # transaction is held across a Stripe request or while waiting for a webhook.
+    with interprocess_file_lock(paths.SYSTEM_ROOT / ("stripe-checkout-" + account)):
+        saved = plans.get_user_plan(user_id)
+        if saved.source == "stripe" and saved.effective_tier() != "free":
+            raise ValueError("Manage your existing subscription in the customer portal.")
+        customer = _checkout_customer(user_id, account)
+        return _open_checkout(user_id, customer, price, url)
+
+
+def _open_checkout(user_id, customer, price, url):
+    # Stripe is the source of truth for open, expired and completed sessions.
+    # Use the preceding session ID instead of a clock bucket for idempotency.
+    recent = _stripe("GET", "checkout/sessions?customer=" + quote(customer, safe="") + "&limit=1")[
+        "data"
+    ]
+    previous = recent[0] if recent else {}
+    last_id = previous.get("id")
+    if previous:
+        if previous.get("client_reference_id") != user_id or previous.get("mode") != "subscription":
+            raise BillingUnavailable("Unexpected Stripe checkout association.")
+        if previous["status"] == "open":
+            if (
+                previous.get("metadata", {}).get("deeptutor_price") == price
+                and previous.get("success_url") == url
+            ):
+                return {"url": previous["url"]}
+            # A tier switch invalidates the old link first. If completion wins
+            # this race, Stripe refuses expiration and no second link is issued.
+            _stripe("POST", "checkout/sessions/" + quote(last_id, safe="") + "/expire")
+        elif previous["status"] == "complete":
+            with _store() as db:
+                ended = db.execute(
+                    "SELECT 1 FROM subscriptions WHERE id=? AND user_id=? AND ended=1",
+                    (previous["subscription"], user_id),
+                ).fetchone()
+            if not ended:
+                raise ValueError(
+                    "Your subscription is pending or active. Check billing before retrying."
+                )
+        elif previous["status"] != "expired":
+            raise BillingUnavailable("Unexpected Stripe checkout state.")
     data = {
         "mode": "subscription",
+        "customer": customer,
         "line_items[0][price]": price,
         "line_items[0][quantity]": "1",
         "success_url": url,
         "cancel_url": url,
         "client_reference_id": user_id,
+        "metadata[deeptutor_price]": price,
         "subscription_data[metadata][deeptutor_user_id]": user_id,
     }
-    customer = _customer(user_id)
-    if customer:
-        data["customer"] = customer
-    key = hashlib.sha256(
-        json.dumps([user_id, price, customer, url, int(time.time()) // 300]).encode()
-    ).hexdigest()
+    key = hashlib.sha256(json.dumps([user_id, price, customer, url, last_id]).encode()).hexdigest()
     return {"url": _stripe("POST", "checkout/sessions", data=data, idempotency_key=key)["url"]}
 
 
 def portal(user_id):
     customer = _customer(user_id)
-    if not customer:
+    with _store() as db:
+        subscribed = db.execute(
+            "SELECT 1 FROM subscriptions WHERE user_id=?", (user_id,)
+        ).fetchone()
+    if not customer or not subscribed:
         raise LookupError("No Stripe customer is linked to this account.")
     return {
         "url": _stripe(
