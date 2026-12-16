@@ -44,6 +44,7 @@ def test_render_docker_env_reads_json_only(tmp_path: Path) -> None:
         "DEEPTUTOR_DOCKER_POCKETBASE_PORT": "19090",
     }
     saved = output_path.read_text(encoding="utf-8")
+    assert "COMPOSE_FILE=docker-compose.yml" in saved.splitlines()
     assert "\nBACKEND_PORT=" not in saved
     assert "DEEPTUTOR_DOCKER_BACKEND_PORT=9001" in saved
 
