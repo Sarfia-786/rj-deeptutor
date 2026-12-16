@@ -1,5 +1,5 @@
 {
-  "fingerprint": "73d9ef4134cede08acfc25036c5b229aa3b53c2ece3f01d62bde78f9ab3dc357",
+  "fingerprint": "b71b56bc0fc1d536c817e742f3b9f0ee14861be155663c11b6ebc93e8ec792ce",
   "routers": {
     "deeptutor.api.routers.auth:router": [
       {
@@ -425,6 +425,22 @@
     ],
     "deeptutor.api.routers.billing:router": [
       {
+        "path": "/referral",
+        "name": "referral_summary",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/referral/redeem",
+        "name": "redeem_referral",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
         "path": "/plans",
         "name": "get_billing_plans",
         "kind": "http",
@@ -631,7 +647,51 @@
         ]
       }
     ],
+    "deeptutor.api.routers.public_shares:router": [
+      {
+        "path": "/preview",
+        "name": "preview",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "",
+        "name": "publish",
+        "kind": "http",
+        "methods": [
+          "POST"
+        ]
+      },
+      {
+        "path": "",
+        "name": "list_owned",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/{token}",
+        "name": "revoke",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      }
+    ],
     "deeptutor.api.routers.question:router": [],
+    "deeptutor.api.routers.public_shares:public_router": [
+      {
+        "path": "/{token}",
+        "name": "read_public",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      }
+    ],
     "deeptutor.api.routers.knowledge:router": [
       {
         "path": "/knowledge-bases/health",
@@ -3753,6 +3813,30 @@
       }
     ],
     "deeptutor.api.routers.settings:router": [
+      {
+        "path": "/byok",
+        "name": "personal_providers",
+        "kind": "http",
+        "methods": [
+          "GET"
+        ]
+      },
+      {
+        "path": "/byok/{provider}",
+        "name": "save_personal_provider",
+        "kind": "http",
+        "methods": [
+          "PUT"
+        ]
+      },
+      {
+        "path": "/byok/{provider}",
+        "name": "delete_personal_provider",
+        "kind": "http",
+        "methods": [
+          "DELETE"
+        ]
+      },
       {
         "path": "",
         "name": "get_settings",

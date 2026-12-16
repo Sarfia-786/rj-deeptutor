@@ -23,6 +23,7 @@ const loading = () => (
   />
 );
 const General = dynamic(() => import("./SettingsOverview"), { loading });
+const PublicLinks = dynamic(() => import("@/features/shares/PublicLinksPanel"), { loading });
 const Classrooms = dynamic(() => import("@/features/classrooms/ClassroomsPanel"), { loading });
 const Billing = dynamic(() => import("@/features/billing/BillingPanel"), { loading });
 const Usage = dynamic(() => import("@/features/settings/sections/UsageSettingsSection"), { loading });
@@ -184,6 +185,7 @@ const PAGES: Record<string, React.ComponentType> = {
   usage: Usage,
   billing: Billing,
   classrooms: Classrooms,
+  "public-links": PublicLinks,
   appearance: Appearance,
   network: Network,
   workspace: Workspace,

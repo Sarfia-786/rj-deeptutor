@@ -219,6 +219,24 @@ def task_llm_scope(kind: TaskKind) -> Iterator[LLMConfig | None]:
     that the settings page can list every call that runs on a task model; a new
     call site with no kind to name is a new :class:`TaskKind` member.
     """
+    from deeptutor.services import byok
+    from deeptutor.services.config.provider_runtime import resolve_llm_runtime_config
+    from deeptutor.services.llm import config as llm_config_module
+
+    from .runtime import llm_config_from_resolved
+
+    active = llm_config_module.get_scoped_llm_config()
+    if active is not None and byok.is_reference(active.api_key):
+        # Keep background work on the owner's BYOK account. Paid accounts may
+        # choose an economy model. An expired subscription inherits its primary.
+        config = llm_config_from_resolved(byok.resolve(active.api_key, background=True))
+        token = llm_config_module.set_scoped_llm_config(config)
+        try:
+            yield config
+        finally:
+            llm_config_module.reset_scoped_llm_config(token)
+        return
+
     try:
         catalog = catalog_for_task(get_model_catalog_service().load(), kind)
     except Exception:
@@ -229,11 +247,6 @@ def task_llm_scope(kind: TaskKind) -> Iterator[LLMConfig | None]:
     if not task_service_configured(catalog):
         yield None
         return
-
-    from deeptutor.services.config.provider_runtime import resolve_llm_runtime_config
-    from deeptutor.services.llm import config as llm_config_module
-
-    from .runtime import llm_config_from_resolved
 
     try:
         config = llm_config_from_resolved(
