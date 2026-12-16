@@ -429,7 +429,9 @@ export class TurnRuntimeClient {
     }
     if (event.type === "protocol_error") {
       if (!this.turnId &&
-          (event.error_code === "start_turn_rejected" || event.error_code === NO_LLM_ACCESS))
+          (event.error_code === "start_turn_rejected" ||
+            event.error_code === "plan_upgrade_required" ||
+            event.error_code === NO_LLM_ACCESS))
         this.finishCancellation(true);
       this.options.onDiagnostic?.(
         `turn protocol error; code=${event.error_code}; retryable=${String(event.retryable)}`,

@@ -56,6 +56,17 @@
       "order": 566
     },
     {
+      "reference": "deeptutor.api.routers.billing:router",
+      "options": {
+        "prefix": "/api/billing",
+        "tags": [
+          "billing"
+        ]
+      },
+      "auth": "authenticated",
+      "order": 567
+    },
+    {
       "reference": "deeptutor.api.routers.file_preview:router",
       "options": {
         "prefix": "/api/file-preview",
