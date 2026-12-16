@@ -161,6 +161,14 @@ OPENAI_API_KEY = example-placeholder-only
 
 export SERVICE_ACCESS_TOKEN='private-token'
 
+GITHUB_TOKEN=private-github
+
+DEEPTUTOR_STRIPE_WEBHOOK_SECRET=private-webhook
+
+<details><summary>Solution</summary>private-solution</details>
+
+<details open><summary>Discussion</summary>Visible answer</details>
+
 Normal text about API keys.
 """,
         )
@@ -175,6 +183,7 @@ Normal text about API keys.
     assert response.status_code == 200
     assert response.json() == preview.json()["snapshot"]
     assert "Visible material" in response.text and "Normal text about API keys" in response.text
+    assert "Visible answer" in response.text
     assert "private-" not in response.text and "example-placeholder-only" not in response.text
 
 
@@ -186,8 +195,13 @@ def test_older_stored_snapshots_use_current_credential_redaction():
             "kind": "Notebook",
             "title": "Review",
             "description": "APP_PASSWORD=sample-value",
-            "sections": [{"heading": "Lesson", "body": "Visible\nOPENAI_API_KEY = sample-value"}],
+            "sections": [
+                {
+                    "heading": "Lesson",
+                    "body": "Visible\nOPENAI_API_KEY = sample-value\nGITHUB_TOKEN=sample-value\nWEBHOOK_SECRET=sample-value",
+                }
+            ],
         }
     )
     assert "sample-value" not in old.model_dump_json()
-    assert old.sections[0].body == "Visible\n[redacted]"
+    assert old.sections[0].body == "Visible" + "\n[redacted]" * 3
