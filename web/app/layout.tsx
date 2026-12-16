@@ -6,12 +6,7 @@ import "./globals.css";
 import "@/features/ui-layout/classic/classic.css";
 import "@/features/ui-layout/modern/modern.css";
 import ThemeScript from "@/components/ThemeScript";
-import ToastViewport from "@/components/common/ToastViewport";
-import MotionProvider from "@/components/common/MotionProvider";
-import SettingsReturnTracker from "@/components/settings/SettingsReturnTracker";
-import { WorkspaceNavigation } from "@/components/workspaces/WorkspaceNavigation";
-import { AppShellProvider } from "@/context/AppShellContext";
-import { I18nClientBridge } from "@/i18n/I18nClientBridge";
+import { AppFrame } from "@/components/AppFrame";
 
 export const viewport: Viewport = { interactiveWidget: "resizes-content" };
 
@@ -45,14 +40,7 @@ export default function RootLayout({
         className="font-sans bg-[var(--background)] text-[var(--foreground)]"
         suppressHydrationWarning
       >
-        <AppShellProvider>
-          <SettingsReturnTracker />
-          <WorkspaceNavigation />
-          <MotionProvider>
-            <I18nClientBridge>{children}</I18nClientBridge>
-          </MotionProvider>
-          <ToastViewport />
-        </AppShellProvider>
+        <AppFrame>{children}</AppFrame>
       </body>
     </html>
   );

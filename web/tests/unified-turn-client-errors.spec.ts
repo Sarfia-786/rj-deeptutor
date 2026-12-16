@@ -26,12 +26,19 @@ it('surfaces a replay failure without declaring the backend turn finished', () =
   expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'error', metadata: expect.objectContaining({ turn_terminal: false }) }))
 })
 
-it('stops streaming when admission requires a plan upgrade', () => {
-  const onEvent = vi.fn()
-  new UnifiedTurnClient(onEvent)
-  fixture.receive({ type: 'protocol_error', protocol_version: '2.0', error_code: 'plan_upgrade_required', message: 'Requires Pro', retryable: false, session_id: 'chat', turn_id: '' })
-  expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({
-    type: 'error', content: 'Requires Pro', session_id: 'chat',
-    metadata: expect.objectContaining({ turn_terminal: true, status: 'failed', reason: 'plan_upgrade_required' }),
-  }))
-})
+it.each(['plan_upgrade_required', 'quota_exceeded'])(
+  'ends the pending stream when the server rejects admission with %s',
+  code => {
+    const onEvent = vi.fn()
+    new UnifiedTurnClient(onEvent)
+    fixture.receive({
+      type: 'protocol_error', protocol_version: '2.0', error_code: code,
+      message: 'Cannot start this turn', retryable: false, session_id: 'chat', turn_id: '',
+    })
+    expect(onEvent).toHaveBeenCalledTimes(1)
+    expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'error', content: 'Cannot start this turn', session_id: 'chat',
+      metadata: expect.objectContaining({ turn_terminal: true, status: 'failed', reason: code }),
+    }))
+  }
+)
