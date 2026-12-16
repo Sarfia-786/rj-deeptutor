@@ -1,12 +1,13 @@
 """One referral per new learner, settled in the same local ledger as tutor turns."""
 
 from base64 import b32encode
-from contextlib import contextmanager
+from contextlib import closing, contextmanager
 from hashlib import sha256
+import sqlite3
 
 from deeptutor.core.errors import AccessError
 
-from . import usage_metering
+from . import paths, usage_metering
 from .context import get_current_user
 
 REWARD_TURNS = 5
@@ -25,13 +26,49 @@ def _transaction():
         yield db
 
 
+def _has_turns(path) -> bool:
+    # Do not initialize or migrate history while checking a referral. Only
+    # inspect the existence of a learner message, never its content.
+    if path.is_symlink():
+        return True
+    try:
+        path.stat()
+    except FileNotFoundError:
+        return False
+    with closing(sqlite3.connect(path.as_uri() + "?mode=ro", uri=True, timeout=1)) as history:
+        return (
+            history.execute("SELECT 1 FROM messages WHERE role='user' LIMIT 1").fetchone()
+            is not None
+        )
+
+
+def _has_prior_history() -> bool:
+    from deeptutor.services.workspace import WorkspaceError, get_content_workspace_service
+    from deeptutor.services.workspace.context import workspace_context
+
+    try:
+        if _has_turns(paths.get_account_path_service().get_chat_history_db()):
+            return True
+        # An archived workspace can still contain pre-metering turns.
+        for row in get_content_workspace_service()._catalog():
+            if row["kind"] == "workspace":
+                with workspace_context(row["workspace_id"]):
+                    if _has_turns(paths.get_current_path_service().get_chat_history_db()):
+                        return True
+    except (OSError, sqlite3.Error, WorkspaceError):
+        # Inaccessible history is not proof that this is a new learner.
+        return True
+    return False
+
+
 def _new_learner(db, account: str) -> bool:
     # A successful sponsor cannot come back as a newcomer in a circular referral chain.
-    return not db.execute(
+    prior = db.execute(
         """SELECT 1 FROM usage WHERE user_id=? AND resource='turns' AND used>0
            UNION ALL SELECT 1 FROM referral_redemptions WHERE sponsor=? LIMIT 1""",
         (account, account),
     ).fetchone()
+    return prior is None and not _has_prior_history()
 
 
 def _receipt(row):

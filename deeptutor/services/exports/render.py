@@ -73,7 +73,8 @@ def _docx(guide: Guide) -> bytes:
     from docx.shared import RGBColor
 
     doc = Document()
-    doc.core_properties.title = _safe(guide.title)
+    # Word limits metadata strings to 255 characters. Keep the full heading.
+    doc.core_properties.title = _safe(guide.title)[:255]
     doc.core_properties.author = "RJ DeepTutor"
     doc.sections[0].header.paragraphs[0].text = "RJ DeepTutor  /  Study Guide"
     doc.styles["Heading 2"].font.color.rgb = RGBColor.from_string("245A63")
@@ -89,9 +90,20 @@ def _docx(guide: Guide) -> bytes:
         return _archive((name, zipped.read(name)) for name in zipped.namelist())
 
 
+# Vera has no CJK glyphs. Use the standard PDF CJK fonts for those runs
+# without changing how Latin text, mixed-language titles and markup are escaped.
+_CJK_RUN = re.compile(
+    r"(?P<korean>[\u1100-\u11ff\u3130-\u318f\uac00-\ud7af]+)"
+    r"|(?P<kana>[\u3040-\u30ff\uff61-\uff9f]+)"
+    r"|(?P<han>[\u3000-\u303f\u3400-\u4dbf\u4e00-\u9fff\uf900-\ufaff\uff01-\uff60]+)"
+)
+_CJK_FONTS = {"han": "STSong-Light", "kana": "HeiseiMin-W3", "korean": "HYSMyeongJo-Medium"}
+
+
 def _pdf(guide: Guide) -> bytes:
     from reportlab.lib.styles import getSampleStyleSheet
     from reportlab.pdfbase import pdfmetrics
+    from reportlab.pdfbase.cidfonts import UnicodeCIDFont
     from reportlab.pdfbase.ttfonts import TTFont
     from reportlab.platypus import Paragraph, SimpleDocTemplate, Spacer
 
@@ -103,8 +115,15 @@ def _pdf(guide: Guide) -> bytes:
     for name in ("Title", "Heading2", "Heading3", "BodyText"):
         styles[name].fontName = "StudyText" if name == "BodyText" else "StudyTitle"
 
+    def fallback(match):
+        font = _CJK_FONTS[match.lastgroup]
+        if font not in pdfmetrics.getRegisteredFontNames():
+            pdfmetrics.registerFont(UnicodeCIDFont(font))
+        return f'<font name="{font}">{match.group()}</font>'
+
     def paragraph(value, style):
-        return Paragraph(escape(_safe(value)).replace("\n", "<br/>"), styles[style])
+        text = _CJK_RUN.sub(fallback, escape(_safe(value)))
+        return Paragraph(text.replace("\n", "<br/>"), styles[style])
 
     story = [paragraph("RJ DeepTutor / Study Guide", "Heading3"), paragraph(guide.title, "Title")]
     if guide.description:

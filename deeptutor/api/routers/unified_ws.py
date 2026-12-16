@@ -20,6 +20,7 @@ from deeptutor.api.contracts.turn_protocol import (
     ClientCommand,
     StartTurnCommand,
 )
+from deeptutor.multi_user.plans import PlanEntitlementError
 from deeptutor.services.session.protocol import NoLlmAccess
 from deeptutor.services.workspace.models import WorkspaceError
 
@@ -73,6 +74,19 @@ async def unified_websocket(ws: WebSocket) -> None:
             await ws.send_text(json.dumps(payload, ensure_ascii=False, default=str))
         except Exception:
             closed = True
+
+    async def send_upgrade(exc: PlanEntitlementError | QuotaExceeded, session_id: str) -> None:
+        payload = exc.payload if isinstance(exc, QuotaExceeded) else exc.to_payload()
+        await safe_send(
+            {
+                **payload,
+                "type": "protocol_error",
+                "error_code": payload["code"],
+                "retryable": False,
+                "session_id": session_id,
+                "turn_id": "",
+            }
+        )
 
     async def send_protocol_error(
         message: str,
@@ -228,22 +242,14 @@ async def unified_websocket(ws: WebSocket) -> None:
                             if key not in {"type", "protocol_version"}
                         }
                     )
+                except (PlanEntitlementError, QuotaExceeded) as exc:
+                    await send_upgrade(exc, str(msg.get("session_id") or ""))
+                    continue
                 except NoLlmAccess as exc:
                     await send_protocol_error(
                         str(exc),
                         error_code="no_llm_access",
                         session_id=str(msg.get("session_id") or ""),
-                    )
-                    continue
-                except QuotaExceeded as exc:
-                    await safe_send(
-                        {
-                            **exc.payload,
-                            "type": "protocol_error",
-                            "error_code": "quota_exceeded",
-                            "session_id": str(msg.get("session_id") or ""),
-                            "retryable": False,
-                        }
                     )
                     continue
                 except (RuntimeError, WorkspaceError) as exc:
@@ -356,16 +362,8 @@ async def unified_websocket(ws: WebSocket) -> None:
                 overrides = msg.get("overrides") if isinstance(msg.get("overrides"), dict) else None
                 try:
                     _, turn = await turns.regenerate_last_turn(session_id, overrides=overrides)
-                except QuotaExceeded as exc:
-                    await safe_send(
-                        {
-                            **exc.payload,
-                            "type": "protocol_error",
-                            "error_code": "quota_exceeded",
-                            "session_id": str(msg.get("session_id") or ""),
-                            "retryable": False,
-                        }
-                    )
+                except (PlanEntitlementError, QuotaExceeded) as exc:
+                    await send_upgrade(exc, session_id)
                     continue
                 except (RuntimeError, WorkspaceError) as exc:
                     await send_error(
