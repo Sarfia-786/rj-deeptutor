@@ -78,4 +78,16 @@ def primary_api_key(value: str | list[str] | None) -> str | None:
     return first or None if isinstance(first, str) else None
 
 
-__all__ = ["KeyPool", "primary_api_key"]
+def account_api_keys(value: str | list[str] | None) -> str | list[str] | None:
+    """Apply the caller's plan to multi-key catalogs, including catalogs saved before billing."""
+    if not isinstance(value, list) or len(value) < 2:
+        return value
+    from deeptutor.multi_user.context import get_current_user_or_none
+    from deeptutor.multi_user.plans import has_feature_entitlement
+
+    if get_current_user_or_none() is not None and not has_feature_entitlement("byok_keypool"):
+        return primary_api_key(value)
+    return value
+
+
+__all__ = ["KeyPool", "account_api_keys", "primary_api_key"]
