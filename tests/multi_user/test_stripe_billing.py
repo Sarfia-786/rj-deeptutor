@@ -1,3 +1,4 @@
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime, timezone
 import hashlib
 import hmac
@@ -58,7 +59,14 @@ def test_checkout_activation_portal_update_and_delete(client, as_user, monkeypat
 
     def request(method, url, **kw):
         calls.append((method, url, kw))
-        payload = subscription() if method == "GET" else {"url": "https://stripe.example/session"}
+        if url.endswith("/customers"):
+            payload = {"id": "cus_test"}
+        elif "/checkout/sessions?" in url:
+            payload = {"data": []}
+        else:
+            payload = (
+                subscription() if method == "GET" else {"url": "https://stripe.example/session"}
+            )
         return httpx.Response(200, json=payload, request=httpx.Request(method, url))
 
     monkeypatch.setattr(httpx, "request", request)
@@ -66,6 +74,7 @@ def test_checkout_activation_portal_update_and_delete(client, as_user, monkeypat
         result = client.post("/api/billing/checkout", json={"tier": "pro"})
         assert result.status_code == 200
         fields = calls[-1][2]["data"]
+        assert fields["customer"] == "cus_test"
         assert fields["line_items[0][price]"] == "price_pro"
         assert fields["subscription_data[metadata][deeptutor_user_id]"] == "buyer"
         assert fields["success_url"] == "https://tutor.example/settings/billing"
@@ -86,7 +95,10 @@ def test_checkout_activation_portal_update_and_delete(client, as_user, monkeypat
         )
         assert deliver(client, "checkout.session.completed", checkout).status_code == 200
         assert get_user_plan("buyer") == first
-        assert len([c for c in calls if c[0] == "GET"]) == 1
+        assert [c[1] for c in calls if c[0] == "GET"] == [
+            "https://api.stripe.com/v1/checkout/sessions?customer=cus_test&limit=1",
+            "https://api.stripe.com/v1/subscriptions/sub_test",
+        ]
         assert client.post("/api/billing/portal").status_code == 200
         assert calls[-1][2]["data"]["customer"] == "cus_test"
         assert (
@@ -195,3 +207,101 @@ def test_legacy_grant_survives_late_update_and_expired_fallback_is_ignored(clien
         == 200
     )
     assert get_user_plan("buyer").effective_tier() == "free"
+
+
+@pytest.fixture
+def hosted_checkout(client, monkeypatch):
+    customers, sessions, keys = [], [], []
+
+    def request(method, path, *, data=None, idempotency_key=None):
+        if path == "customers":
+            assert data["metadata[deeptutor_user_id]"] == "buyer"
+            assert idempotency_key
+            customers.append("cus_test")
+            return {"id": customers[-1]}
+        if path == "checkout/sessions?customer=cus_test&limit=1":
+            return {"data": sessions[-1:]}
+        if path == "checkout/sessions":
+            assert data["customer"] == "cus_test"
+            assert idempotency_key and idempotency_key not in keys
+            keys.append(idempotency_key)
+            session = {
+                **data,
+                "id": f"cs_{len(sessions)}",
+                "url": f"https://checkout.example/{len(sessions)}",
+                "status": "open",
+                "metadata": {"deeptutor_price": data["metadata[deeptutor_price]"]},
+            }
+            sessions.append(session)
+            return session
+        if path.endswith("/expire"):
+            assert path == f"checkout/sessions/{sessions[-1]['id']}/expire"
+            assert sessions[-1]["status"] == "open"
+            sessions[-1]["status"] = "expired"
+            return sessions[-1]
+        assert path == "subscriptions/sub_test"
+        return subscription("price_team")
+
+    monkeypatch.setattr(stripe, "_stripe", request)
+    return customers, sessions
+
+
+def test_parallel_initial_checkout_and_tier_switch(client, as_user, hosted_checkout):
+    customers, sessions = hosted_checkout
+    with ThreadPoolExecutor(5) as pool:
+        results = list(pool.map(lambda _: stripe.checkout("buyer", "pro"), range(10)))
+    assert len({result["url"] for result in results}) == 1
+    assert len(sessions) == len(customers) == 1
+    with as_user("buyer"):
+
+        def start(tier):
+            return client.post("/api/billing/checkout", json={"tier": tier})
+
+        team = start("team")
+        assert team.status_code == 200 and team.json() != results[0]
+        assert [s["status"] for s in sessions] == ["expired", "open"]
+        sessions[-1].update(status="complete", subscription="sub_test")
+        # A delayed webhook must not leave a second payable session.
+        assert start("pro").status_code == 409
+        assert len(sessions) == 2
+        assert deliver(client, "checkout.session.completed", sessions[-1]).status_code == 200
+        assert get_user_plan("buyer").effective_tier() == "team"
+        assert start("pro").status_code == 409
+        assert (
+            deliver(
+                client,
+                "customer.subscription.deleted",
+                subscription("price_team"),
+                eid="cancel",
+                created=150,
+            ).status_code
+            == 200
+        )
+        assert start("pro").status_code == 200
+        assert len(customers) == 1 and len(sessions) == 3
+
+
+def test_expiry_allows_retry_but_failed_expiration_does_not_duplicate(hosted_checkout, monkeypatch):
+    customers, sessions = hosted_checkout
+    stripe.checkout("buyer", "pro")
+    sessions[0]["status"] = "expired"
+    stripe.checkout("buyer", "pro")
+    request = stripe._stripe
+
+    def fail_expire(method, path, **kwargs):
+        if path.endswith("/expire"):
+            raise stripe.BillingUnavailable("Stripe is unavailable")
+        return request(method, path, **kwargs)
+
+    monkeypatch.setattr(stripe, "_stripe", fail_expire)
+    with pytest.raises(stripe.BillingUnavailable):
+        stripe.checkout("buyer", "team")
+    assert len(customers) == 1
+    assert [s["status"] for s in sessions] == ["expired", "open"]
+
+
+def test_matching_prices_rejected_before_payment(client, as_user, monkeypatch, hosted_checkout):
+    monkeypatch.setenv("DEEPTUTOR_STRIPE_TEAM_PRICE_ID", "price_pro")
+    with as_user("buyer"):
+        assert client.post("/api/billing/checkout", json={"tier": "pro"}).status_code == 503
+    assert hosted_checkout == ([], [])
