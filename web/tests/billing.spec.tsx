@@ -97,3 +97,26 @@ it('links the sidebar meter to billing and shows the current daily allowance', a
   expect(await screen.findByRole('link')).toHaveAttribute('href', '/settings/billing')
   expect(screen.getByRole('progressbar', { name: 'Daily turns' })).toHaveAttribute('value', '3')
 })
+
+it('survives an empty usage response and recovers on the next refresh', async () => {
+  vi.mocked(requestJson).mockReset()
+    .mockResolvedValueOnce({})
+    .mockResolvedValueOnce({ turns: { used: 4, limit: 25 } })
+    .mockResolvedValueOnce({ turns: { used: -1, limit: 25 } })
+  render(<SidebarUsage />)
+  await waitFor(() => expect(requestJson).toHaveBeenCalledTimes(1))
+  expect(screen.queryByRole('link')).toBeNull()
+  fireEvent.focus(window)
+  expect(await screen.findByRole('progressbar')).toHaveAttribute('value', '4')
+  fireEvent.focus(window)
+  await waitFor(() => expect(requestJson).toHaveBeenCalledTimes(3))
+  expect(screen.getByRole('progressbar')).toHaveAttribute('value', '4')
+})
+
+it('offers a retry when the billing catalog and account data are missing', async () => {
+  vi.mocked(requestJson).mockReset().mockResolvedValue({})
+  render(<BillingPanel />)
+  expect(await screen.findByText('Unable to load billing details.')).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Retry' })).toBeVisible()
+  expect(screen.queryByRole('table')).toBeNull()
+})

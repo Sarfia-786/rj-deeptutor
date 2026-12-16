@@ -15,6 +15,14 @@ type Usage = {
   pro_exports: Meter
 }
 
+function validMeter(meter: Meter) {
+  return (
+    Number.isSafeInteger(meter?.used) &&
+    meter.used >= 0 &&
+    (meter.limit === null || (Number.isSafeInteger(meter.limit) && meter.limit >= 0))
+  )
+}
+
 export function useUsage() {
   const [usage, setUsage] = useState<Usage | null>(null)
   const [failed, setFailed] = useState(false)
@@ -26,6 +34,9 @@ export function useUsage() {
       running = true
       try {
         const data = await requestJson<Usage>('/api/billing/usage', { signal: controller.signal })
+        // A partial response must never take down every page with a sidebar.
+        // Keep the last good reading until the next successful refresh.
+        if (!validMeter(data?.turns)) throw new Error('Invalid usage response')
         if (!controller.signal.aborted) {
           setUsage(data)
           setFailed(false)
@@ -56,6 +67,7 @@ export function useUsage() {
 
 export function UsageMeter({ label, meter }: { label: string; meter: Meter }) {
   const { t } = useTranslation()
+  if (!validMeter(meter)) return null
   return (
     <div className="grid gap-1">
       <div className="flex justify-between gap-3 text-sm">
