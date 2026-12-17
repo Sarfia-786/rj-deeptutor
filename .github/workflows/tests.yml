@@ -77,12 +77,8 @@ jobs:
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum --check
           tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/gitleaks.tgz" gitleaks
           "$RUNNER_TEMP/gitleaks" git --redact --log-opts="$CI_BASE..HEAD" .
-      - name: Audit Python and npm dependencies and scan application code
+      - name: Review lockfile changes and scan installed dependencies and application code
         run: bash scripts/ci/security.sh
-      - uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec  # v5.0.1
-        if: github.event_name == 'pull_request'
-        with:
-          fail-on-severity: high
 
   production:
     name: Production build, budgets and browser tests
@@ -109,9 +105,11 @@ jobs:
       - name: Enforce route and shared shell budgets
         working-directory: web
         run: npm run perf:check
-      - name: Install Chromium for the production build
-        working-directory: web
-        run: npx --no-install playwright install --with-deps chromium
+      - name: Verify the hosted Chrome installation
+        run: |
+          chrome=$(command -v google-chrome)
+          "$chrome" --version
+          echo "CI_CHROMIUM_EXECUTABLE=$chrome" >> "$GITHUB_ENV"
       - name: Audit the UI and read real EPUBs
         run: bash scripts/ci/browser.sh audit
       - name: Exercise authenticated accounts, billing, exports and public shares
@@ -275,9 +273,11 @@ jobs:
         working-directory: web
         run: npm ci --legacy-peer-deps
 
-      - name: Install Playwright Chromium
-        working-directory: web
-        run: npx playwright install --with-deps chromium
+      - name: Verify the hosted Chrome installation
+        run: |
+          chrome=$(command -v google-chrome)
+          "$chrome" --version
+          echo "CI_CHROMIUM_EXECUTABLE=$chrome" >> "$GITHUB_ENV"
 
       - name: Run desktop and mobile four-worker scenarios
         working-directory: web

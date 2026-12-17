@@ -65,7 +65,7 @@ else
   export PLAYWRIGHT_JSON_OUTPUT_FILE="$run_dir/results.json"
   reporters=list,json
   if [[ "${GITHUB_ACTIONS:-}" == true ]]; then reporters=github,json; fi
-  npx --no-install playwright test --project ui-audit --project epub-reader-chromium \
+  ./node_modules/.bin/playwright test --project ui-audit --project epub-reader-chromium \
     --workers=2 --forbid-only --retries=0 --reporter="$reporters"
   python - "$PLAYWRIGHT_JSON_OUTPUT_FILE" <<'PY'
 import json, sys

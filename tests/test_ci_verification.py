@@ -7,7 +7,7 @@ from xml.etree import ElementTree
 import pytest
 import yaml
 
-from scripts.ci import advisories, coverage_gate, policy, verify
+from scripts.ci import advisories, coverage_gate, dependency_review, policy, verify
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,11 +34,11 @@ def test_all_pull_requests_run_the_required_checks():
         assert "continue-on-error" not in job
         for step in job.get("steps", []):
             assert "continue-on-error" not in step
-            if "if" in step:
-                assert re.fullmatch(
-                    r"actions/dependency-review-action@[0-9a-f]{40}", step.get("uses", "")
-                )
-                assert step["if"] == "github.event_name == 'pull_request'"
+            assert "if" not in step
+    assert jobs["security"]["steps"][-1]["run"] == "bash scripts/ci/security.sh"
+    security = (ROOT / "scripts/ci/security.sh").read_text()
+    assert 'python scripts/ci/dependency_review.py "$reports"' in security
+    assert "uv lock --check" in security
     for filename in ("tests", "modules", "ci-standalone-verify", "repository-hygiene"):
         source = (ROOT / f".github/workflows/{filename}.yml").read_text()
         for ref in re.findall(r"uses: (actions/[^\s]+)", source):
@@ -212,3 +212,42 @@ def test_protection_requires_the_right_app_and_all_passing_contexts():
             protect_main.check_contexts(spec, [checks[0] | change, *checks[1:]])
     with pytest.raises(SystemExit, match="mismatch"):
         protect_main.verify_active(spec, spec | {"enforcement": "disabled"})
+
+
+def test_dependency_review_catches_new_platform_versions_and_registry_changes():
+    from base64 import b64encode
+
+    registry = {"registry": "https://pypi.org/simple"}
+    package = {"name": "library", "version": "1.0", "source": registry}
+    before = dependency_review.packages({"package": [package]})
+    after = dependency_review.packages(
+        {"package": [package, package | {"version": "2.0"}, package | {"version": "3.0"}]}
+    )
+    assert dependency_review.requirements(after - before) == ["library==2.0\n", "library==3.0\n"]
+    with pytest.raises(ValueError, match="source"):
+        dependency_review.packages({"package": [package | {"source": {"git": "untrusted"}}]})
+    with pytest.raises(ValueError, match="identifier"):
+        dependency_review.packages({"package": [package | {"version": "1.0\n-r other.txt"}]})
+    entry = {
+        "resolved": "https://registry.npmjs.org/library/-/library-1.tgz",
+        "integrity": "sha512-" + b64encode(bytes(64)).decode(),
+    }
+    dependency_review.check_npm({"packages": {"node_modules/library": entry}})
+    with pytest.raises(ValueError, match="integrity"):
+        dependency_review.check_npm(
+            {"packages": {"node_modules/library": entry | {"integrity": ""}}}
+        )
+    with pytest.raises(ValueError, match="registry"):
+        dependency_review.check_npm(
+            {"packages": {"node_modules/library": entry | {"resolved": "file:local"}}}
+        )
+
+
+def test_optional_advisories_cannot_exempt_the_runtime_or_a_reintroduced_version():
+    known = ("litellm", "1.100.1", "CVE-2026-114612")
+    assert known in advisories.inherited("unchanged")
+    assert known not in advisories.inherited("installed")
+    assert not advisories.inherited("added")
+    assert ("litellm", "1.100.1", "new-advisory") not in advisories.inherited("unchanged")
+    with pytest.raises(ValueError, match="Incomplete"):
+        advisories.check({"dependencies": []})

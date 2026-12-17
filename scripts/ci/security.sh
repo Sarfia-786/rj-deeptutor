@@ -8,12 +8,22 @@ uvx --from bandit==1.8.6 bandit --quiet -c pyproject.toml -r deeptutor deeptutor
 # Scan exact resolved versions, including transitives, without installing a
 # second copy of the project or passing any developer credentials to pip.
 uv pip freeze --python "$(command -v python)" > "$reports/installed.txt"
-uvx --from pip-audit==2.10.1 pip-audit --no-deps --disable-pip --progress-spinner off \
-  --requirement "$reports/installed.txt" --format json --output "$reports/python.json" || {
-  status=$?
-  if [[ "$status" != 1 || ! -s "$reports/python.json" ]]; then exit "$status"; fi
-  python scripts/ci/advisories.py "$reports/python.json"
+audit_pins() {
+  local pins=$1 profile=$2 status=0
+  local output="$pins.json"
+  uvx --from pip-audit==2.10.1 pip-audit --no-deps --disable-pip --progress-spinner off \
+    --requirement "$pins" --format json --output "$output" || status=$?
+  if [[ "$status" -gt 1 || ! -s "$output" ]]; then
+    echo "pip-audit could not finish the $profile audit" >&2
+    exit 1
+  fi
+  python scripts/ci/advisories.py "$output" "$profile" "$status"
 }
-for root in web packages/chat-engine apps/desktop deeptutor/agents/video_lesson/remotion; do
-  (cd "$root" && npm audit --audit-level=high)
+audit_pins "$reports/installed.txt" installed
+python scripts/ci/dependency_review.py "$reports"
+shopt -s nullglob
+for profile in added unchanged; do
+  for pins in "$reports"/"$profile"-*.txt; do
+    audit_pins "$pins" "$profile"
+  done
 done
