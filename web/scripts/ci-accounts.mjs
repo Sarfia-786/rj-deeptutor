@@ -9,6 +9,7 @@ const { student, teacher, learner, inviter, admin, license } = JSON.parse(
   readFileSync(join(process.env.DEEPTUTOR_HOME, 'accounts.json'), 'utf8')
 )
 const origin = process.env.WEB_BASE_URL
+let phase = 'check signed-out access'
 assert.match(origin, /^http:\/\/127\.0\.0\.1:\d+$/)
 async function api(user, method, path, data, status = 200) {
   const headers = { 'Content-Type': 'application/json' }
@@ -48,11 +49,13 @@ async function webhook(type, id, object, corrupt = false) {
 
 async function checkout(page) {
   await api(null, 'GET', 'billing/me', undefined, 401)
+  phase = 'load billing plans'
   await page.goto('/settings/billing', { waitUntil: 'domcontentloaded' })
   const buy = page.getByRole('button', { name: /Choose Pro/i }).first()
   await buy.waitFor()
   const plans = await page.getByRole('table').filter({ hasText: 'Compare plans' }).innerText()
   for (const text of ['Free', 'Pro', 'Team', '$19', '$49']) assert.ok(plans.includes(text))
+  await page.locator('progress').nth(1).waitFor()
   assert.ok((await page.locator('progress').count()) >= 2)
   for (const [path, body, status, code, title] of [
     [
@@ -73,6 +76,7 @@ async function checkout(page) {
       'Plan limit reached',
     ],
   ]) {
+    phase = 'verify ' + code + ' response'
     const result = await page.evaluate(
       async ([path, body]) => {
         const response = await fetch('/api/' + path, {
@@ -91,13 +95,20 @@ async function checkout(page) {
       assert.equal(result.error.upgrade_url, '/settings/billing')
     }
     const dialog = page.getByRole('dialog', { name: title })
+    phase = 'focus ' + code + ' dialog'
     await dialog.waitFor()
+    // Modal focuses its first control on the next animation frame. Sending
+    // Escape before focus enters it dispatches the key to the page body.
+    await dialog.locator(':focus').waitFor()
+    phase = 'dismiss ' + code + ' dialog'
     await page.keyboard.press('Escape')
     await dialog.waitFor({ state: 'hidden' })
   }
   console.log('Passed plan comparison, live meters, upgrade and quota dialogs')
+  phase = 'navigate to checkout'
   await buy.click()
   await page.waitForURL('https://checkout.example.invalid/authorize')
+  phase = 'verify signed webhook and replay'
   const completed = [
     'checkout.session.completed',
     'event_checkout',
@@ -113,6 +124,7 @@ async function checkout(page) {
   await Promise.all(Array.from({ length: 4 }, () => webhook(...completed)))
   assert.equal(await tier(student), 'pro')
   assert.equal(await tier(learner), 'free')
+  phase = 'navigate to subscription management'
   await post(student, 'billing/checkout', { tier: 'team' }, 409)
   await page.goto('/settings/billing', { waitUntil: 'domcontentloaded' })
   await page
@@ -120,6 +132,7 @@ async function checkout(page) {
     .first()
     .click()
   await page.waitForURL('https://portal.example.invalid/manage')
+  phase = 'verify subscription lifecycle'
   const update = {
     id: 'sub_fixture',
     customer: 'cust_fixture',
@@ -221,9 +234,15 @@ try {
   const errors = []
   ctx.on('weberror', event => errors.push(event.error().name))
   await checkout(await ctx.newPage())
+  phase = 'verify accounts and licenses'
   await accounts()
+  phase = 'verify exports and public shares'
   await sharing(browser)
   assert.deepEqual(errors, [])
+} catch (error) {
+  // Keep signed payloads, cookies and one-time links out of check annotations.
+  if (process.env.GITHUB_ACTIONS) console.error('::error::Account verification failed during ' + phase)
+  throw error
 } finally {
   await browser.close()
 }
