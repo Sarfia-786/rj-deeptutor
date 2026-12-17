@@ -46,6 +46,28 @@ def test_all_pull_requests_run_the_required_checks():
     assert "scripts/ci/verify.py jobs" in gate["steps"][-1]["run"]
 
 
+def test_backend_requires_ffmpeg_before_starting_the_suite(tmp_path):
+    import shutil
+    import subprocess
+
+    steps = workflow()["jobs"]["python-tests"]["steps"]
+    commands = [step.get("run", "") for step in steps]
+    backend = commands.index("bash scripts/ci/backend.sh")
+    assert any(
+        "apt-get" in run and "install" in run and "ffmpeg" in run for run in commands[:backend]
+    )
+    assert "tests.capabilities.test_audio_overview" in verify.SUITES["backend"]
+    result = subprocess.run(
+        [shutil.which("bash"), "scripts/ci/backend.sh"],
+        cwd=ROOT,
+        env={"PATH": str(tmp_path), "DEEPTUTOR_TEST_REDIS_URL": "redis://127.0.0.1:1"},
+        capture_output=True,
+        text=True,
+    )
+    assert result.returncode != 0
+    assert "FFmpeg is required" in result.stderr
+
+
 def test_gate_accepts_only_expected_opt_outs():
     results = dict.fromkeys(verify.REQUIRED, "success") | dict.fromkeys(verify.OPTIONAL, "skipped")
     flags = dict.fromkeys(verify.OPTIONAL.values(), "false")

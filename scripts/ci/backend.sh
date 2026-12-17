@@ -1,6 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 : "${DEEPTUTOR_TEST_REDIS_URL:?Start a disposable Redis instance}"
+if ! ffmpeg -version >/dev/null 2>&1; then
+  echo "FFmpeg is required for MP3 remuxing and playback tests. Install ffmpeg on PATH." >&2
+  exit 1
+fi
 source scripts/ci/settings.sh
 (cd packages/chat-engine && npm ci && npm run build)
 export COVERAGE_FILE="$DEEPTUTOR_HOME/.coverage"

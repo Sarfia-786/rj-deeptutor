@@ -399,6 +399,12 @@ jobs:
       matrix:
         python-version: ${{ fromJSON(vars.RJ_ENABLE_EXTENDED_CI == 'true' && '["3.11","3.12","3.13","3.14"]' || '["3.12"]') }}
     steps:
+      - name: Install FFmpeg for MP3 remuxing and playback
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get -o Acquire::Retries=3 update
+            sudo apt-get -o Acquire::Retries=3 install -y --no-install-recommends ffmpeg
+          fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
         with:
           persist-credentials: false

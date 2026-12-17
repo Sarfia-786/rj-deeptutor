@@ -58,11 +58,12 @@ The main test workflow filtered PRs by target branch and changed path. The quota
 
 ## 5. Run locally from the repository root
 
-Use Python 3.12, Node 22 LTS, Git LFS, Docker Compose, Bash and a disposable Redis 7 instance. Use separate virtual environments for simultaneous server and module-lifecycle tests. Never use a learner's home or a shared Redis database. Ensure that `origin/main` or the actual parent branch is available locally.
+Use Python 3.12, Node 22 LTS, Git LFS, Docker Compose, Bash, FFmpeg and a disposable Redis 7 instance. Install FFmpeg with MP3 support before the backend run (on Ubuntu, `sudo apt-get update && sudo apt-get install -y ffmpeg`). The audio test must encode, join and decode a playable file. Use separate virtual environments for simultaneous server and module-lifecycle tests. Never use a learner's home or a shared Redis database. Ensure that `origin/main` or the actual parent branch is available locally.
 
 ```bash
 git fetch origin main
 git diff --check origin/main
+ffmpeg -version
 python3.12 -m venv .venv
 source .venv/bin/activate
 python -m pip install --upgrade pip==26.3.1 uv==0.13.9

@@ -43,6 +43,7 @@ SUITES = {
         "tests.multi_user.test_referrals",
         "tests.multi_user.test_stripe_billing",
         "tests.multi_user.test_team_workspaces",
+        "tests.capabilities.test_audio_overview",
         "tests.api.test_public_shares",
         "tests.api.test_pro_exports",
         "tests.services.test_keypool_pro_gating",
