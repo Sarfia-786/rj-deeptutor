@@ -1,5 +1,7 @@
 # Developing DeepTutor
 
+Before implementing an issue, follow the [mandatory verification guide](VERIFICATION.md) and [PR evidence checklist](../.github/pull_request_template.md).
+
 [Handbook](README.md) · [Architecture](ARCHITECTURE.md) · [Testing](TESTING.md)
 
 ## Prepare a source environment
@@ -24,7 +26,7 @@ System executables such as FFmpeg and LaTeX remain separate prerequisites for
 the features that need them.
 
 Inspect `git status`, the active branch and remotes before updating. Develop
-against `dev`; follow [contribution policy](../CONTRIBUTING.md) for PR targets.
+against `main`. Follow [contribution policy](../CONTRIBUTING.md) for PR targets.
 Reuse an appropriate task checkout or use a separate worktree when concurrent
 work needs isolation. Preserve unrelated edits. Keep runtime data and test
 outputs out of Git.

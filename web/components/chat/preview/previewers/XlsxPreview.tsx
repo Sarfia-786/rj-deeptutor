@@ -41,7 +41,7 @@ export default function XlsxPreview({ url }: { url: string }) {
     setSheets(null);
     (async () => {
       try {
-        const mod = await import("exceljs");
+        const mod = await import("exceljs/dist/exceljs.min.js");
         const ExcelJS =
           (mod as unknown as { default?: typeof mod }).default ?? mod;
         if (cancelled) return;

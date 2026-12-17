@@ -1,23 +1,13 @@
 name: Repository Hygiene
 
 on:
+  workflow_call:
+  workflow_dispatch:
   push:
-    branches:
-      - main
-      - dev
-      - preview
-  pull_request:
-    branches:
-      - main
-      - dev
-      - preview
+    branches: [dev, preview]
 
-# A new push supersedes every earlier run for the same PR/branch. Without this,
-# each fix-up commit leaves the previous full matrix running to completion,
-# delaying feedback for the author and every other PR in the queue.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 
 jobs:
   hygiene:
@@ -27,6 +17,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Run repository hygiene check
         run: python3 scripts/check_workspace_hygiene.py
@@ -38,6 +30,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Compare the router index with its sources
         run: python3 -m deeptutor.api.router_index

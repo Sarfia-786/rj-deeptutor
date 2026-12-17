@@ -1,5 +1,16 @@
 # DeepTutor — Agent-Native Architecture
 
+<!-- verification-standard -->
+## Mandatory implementation and verification
+
+Follow the [Mandatory Feature Implementation, Testing & Verification Guide](docs-for-dev/VERIFICATION.md) and [pinned issue #32](https://github.com/Sarfia-786/rj-deeptutor/issues/32) for **every issue**, including AI-assisted changes.
+
+1. Trace the issue through the existing architecture. Map every acceptance criterion to observable behavior, a negative case and repeatable evidence.
+2. Demonstrate a failing regression or missing behavior first. Test the fix at the unit, integration and user entry points. Check persistence, permissions, failure recovery and unaffected behavior.
+3. Run the guide's local checks and every applicable feature-specific test. Inspect coverage, skips, performance, compatibility, security and documentation. Explain every exclusion.
+4. Complete the [PR checklist](.github/pull_request_template.md) with actual commands and results. Never weaken checks or hide failures. Review the integrated behavior against the full issue before merging.
+<!-- /verification-standard -->
+
 ## Overview
 
 DeepTutor is an **agent-native** intelligent learning companion organized

@@ -1,51 +1,131 @@
 name: Tests
 
 on:
+  push:
+    branches: [main]
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+  merge_group:
   workflow_dispatch:
   schedule:
     - cron: "17 3 * * *"
-  push:
-    branches: [main]
-    paths:
-      - "deeptutor/**"
-      - "deeptutor_cli/**"
-      - "tests/**"
-      - "requirements/**"
-      - "requirements.txt"
-      - "pyproject.toml"
-      - "vendor/LightRAG/**"
-      - "scripts/install_vendored.sh"
-      - "web/**"
-      - "packages/chat-engine/**"
-      - "apps/desktop/**"
-      - ".github/workflows/tests.yml"
-  pull_request:
-    branches: [main]
-    paths:
-      - "deeptutor/**"
-      - "deeptutor_cli/**"
-      - "tests/**"
-      - "requirements/**"
-      - "requirements.txt"
-      - "pyproject.toml"
-      - "vendor/LightRAG/**"
-      - "scripts/install_vendored.sh"
-      - "web/**"
-      - "packages/chat-engine/**"
-      - "apps/desktop/**"
-      - ".github/workflows/tests.yml"
 
-# A new push supersedes every earlier run for the same PR/branch. Without this,
-# each fix-up commit leaves the previous full matrix running to completion,
-# delaying feedback for the author and every other PR in the queue.
+permissions:
+  contents: read
+
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  group: tests-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
-# Keep Linux runners on the LTS supported by the pinned browser toolchain.
+env:
+  NEXT_TELEMETRY_DISABLED: "1"
+  # PR jobs check GitHub's proposed merge tree. Compare it with the actual target.
+  CI_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || github.sha }}
+
 jobs:
+  hygiene:
+    uses: ./.github/workflows/repository-hygiene.yml
+  modules:
+    uses: ./.github/workflows/modules.yml
+  standalone:
+    uses: ./.github/workflows/ci-standalone-verify.yml
+
+  policy:
+    name: Review evidence and test integrity
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check the diff using the target branch's policy
+        run: |
+          if git cat-file -e "$CI_BASE:scripts/ci/policy.py"; then
+            git show "$CI_BASE:scripts/ci/policy.py" > "$RUNNER_TEMP/policy.py"
+          else
+            # Bootstrap only from the snapshot that predates the policy.
+            test "$CI_BASE" = 74a9965f7e821db90c62074ed15b8a537188cde9
+            cp scripts/ci/policy.py "$RUNNER_TEMP/policy.py"
+          fi
+          python -I "$RUNNER_TEMP/policy.py"
+      - name: Validate GitHub Actions definitions
+        run: |
+          curl -fsSL --retry 3 https://github.com/rhysd/actionlint/releases/download/v1.7.11/actionlint_1.7.11_linux_amd64.tar.gz -o "$RUNNER_TEMP/actionlint.tgz"
+          echo "900919a84f2229bac68ca9cd4103ea297abc35e9689ebb842c6e34a3d1b01b0a  $RUNNER_TEMP/actionlint.tgz" | sha256sum --check
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/actionlint.tgz" actionlint
+          "$RUNNER_TEMP/actionlint" -shellcheck= .github/workflows/*.yml
+
+  security:
+    name: Source, secrets and dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: ./.github/actions/setup-python
+      - name: Scan incoming history for credentials
+        run: |
+          curl -fsSL --retry 3 https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o "$RUNNER_TEMP/gitleaks.tgz"
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  $RUNNER_TEMP/gitleaks.tgz" | sha256sum --check
+          tar -C "$RUNNER_TEMP" -xzf "$RUNNER_TEMP/gitleaks.tgz" gitleaks
+          "$RUNNER_TEMP/gitleaks" git --redact --log-opts="$CI_BASE..HEAD" .
+      - name: Audit Python and npm dependencies and scan application code
+        run: bash scripts/ci/security.sh
+      - uses: actions/dependency-review-action@v4
+        if: github.event_name == 'pull_request'
+        with:
+          fail-on-severity: high
+
+  production:
+    name: Production build, budgets and browser tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - uses: ./.github/actions/setup-python
+      - name: Build and measure all production routes
+        working-directory: web
+        run: |
+          npm ci --legacy-peer-deps
+          npm run build:perf
+          npx --no-install playwright install --with-deps chromium
+      - name: Audit the UI and read real EPUBs
+        run: bash scripts/ci/browser.sh audit
+      - name: Exercise authenticated accounts, billing, exports and public shares
+        run: bash scripts/ci/browser.sh accounts
+
+  integrations:
+    name: Offline SDK integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: ./.github/actions/setup-python
+        with:
+          profile: integrations
+      - run: bash scripts/ci/integrations.sh
+
   desktop:
-    if: vars.RJ_ENABLE_EXTENDED_CI == 'true'
     name: Desktop Shell (${{ matrix.os }})
     strategy:
       fail-fast: false
@@ -55,6 +135,8 @@ jobs:
     runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -66,13 +148,13 @@ jobs:
         env:
           ELECTRON_SKIP_BINARY_DOWNLOAD: "1"
         run: npm ci && npm run check && npm test
-
   chat-engine:
-    if: vars.RJ_ENABLE_EXTENDED_CI == 'true'
     name: Experimental TypeScript Chat Engine
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -81,15 +163,8 @@ jobs:
       - name: Check scheduler contracts and dependency boundaries
         working-directory: packages/chat-engine
         run: npm ci && npm test
-      - uses: actions/setup-python@v5
-        with:
-          python-version: "3.11"
-      - name: Install compatibility adapters
-        run: pip install -r requirements/full.txt -r requirements/partners.txt pytest pytest-asyncio
-      - name: Create synthetic model configuration
-        run: |
-          mkdir -p data/user/settings
-          cp tests/fixtures/ci_model_catalog.json data/user/settings/model_catalog.json
+      - uses: ./.github/actions/setup-python
+      - run: bash scripts/ci/settings.sh
       - name: Exercise chat and partner behavior through TypeScript
         env:
           DEEPTUTOR_CHAT_ENGINE: typescript
@@ -107,13 +182,6 @@ jobs:
           pytest -q tests/agents/chat/test_agent_loop.py \
             tests/runtime/coordination/test_event_notifications.py \
             tests/app/test_turn_application_service.py
-      - name: Exercise native model, history, tool boundaries and lazy API admission
-        env:
-          PYTHONPATH: ${{ github.workspace }}
-        run: |
-          pytest -q tests/runtime/test_native_engine.py \
-            tests/api/test_router_loader.py
-
   lint:
     name: Lint and Format
     runs-on: ubuntu-latest
@@ -121,6 +189,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -142,7 +212,6 @@ jobs:
         run: |
           lint-imports
           python scripts/check_architecture.py
-
   web-tests:
     name: Web Node Tests
     runs-on: ubuntu-latest
@@ -150,6 +219,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -164,45 +235,26 @@ jobs:
 
       - name: Run deterministic frontend checks
         working-directory: web
-        run: npm run check:fast
-
-      - name: Build production frontend for browser audits
-        if: vars.RJ_ENABLE_EXTENDED_CI == 'true'
-        working-directory: web
-        run: npm run build:perf
-
-      - name: Install Playwright Chromium
-        if: vars.RJ_ENABLE_EXTENDED_CI == 'true'
-        working-directory: web
-        run: npx playwright install --with-deps chromium
-
-      - name: Run interaction, accessibility, and visual matrix audits
-        if: vars.RJ_ENABLE_EXTENDED_CI == 'true'
-        working-directory: web
+        env:
+          NO_COLOR: "1"
+          CI_COVERAGE: "1"
+          CI_REPORTS: ${{ runner.temp }}/coverage
         run: |
-          npm start -- --hostname 127.0.0.1 --port 3000 > /tmp/deeptutor-web-audit.log 2>&1 &
-          audit_server_pid=$!
-          trap 'kill "$audit_server_pid"' EXIT
-          for attempt in $(seq 1 100); do
-            if curl --fail --silent http://127.0.0.1:3000/ > /dev/null; then
-              break
-            fi
-            if ! kill -0 "$audit_server_pid" 2>/dev/null; then
-              cat /tmp/deeptutor-web-audit.log
-              exit 1
-            fi
-            sleep 0.1
-          done
-          WEB_BASE_URL=http://127.0.0.1:3000 npm run audit
+          set -o pipefail
+          npm run check:fast | tee "$RUNNER_TEMP/web-check.log"
+          grep -Eq 'skipped 0$' "$RUNNER_TEMP/web-check.log"
+          node scripts/ci-coverage.mjs
 
   multi-worker-web:
     name: Four-worker browser acceptance
-    if: vars.DEEPTUTOR_MULTI_WORKER_E2E_URL != ''
+    if: vars.DEEPTUTOR_MULTI_WORKER_E2E_URL != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
@@ -240,7 +292,6 @@ jobs:
             web/playwright-report
             web/test-results
           if-no-files-found: ignore
-
   import-check:
     if: vars.RJ_ENABLE_EXTENDED_CI == 'true'
     name: Import Check (Python ${{ matrix.python-version }}, ${{ matrix.os }})
@@ -267,6 +318,8 @@ jobs:
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python ${{ matrix.python-version }}
         uses: actions/setup-python@v5
@@ -319,12 +372,10 @@ jobs:
         env:
           PYTHONPATH: ${{ github.workspace }}
           DEEPTUTOR_HOME: ${{ runner.temp }}/mineru-process-tests
-
   python-tests:
-    if: vars.RJ_ENABLE_EXTENDED_CI == 'true'
     name: Python Tests (Python ${{ matrix.python-version }})
     runs-on: ubuntu-latest
-    needs: import-check
+    timeout-minutes: 45
     services:
       redis:
         image: redis:7.4-alpine
@@ -338,73 +389,32 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.11", "3.12", "3.13", "3.14"]
-
+        python-version: ${{ fromJSON(vars.RJ_ENABLE_EXTENDED_CI == 'true' && '["3.11","3.12","3.13","3.14"]' || '["3.12"]') }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
-
-      - name: Set up Python ${{ matrix.python-version }}
-        uses: actions/setup-python@v5
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: ./.github/actions/setup-python
         with:
           python-version: ${{ matrix.python-version }}
-
-      - name: Cache pip packages
-        uses: actions/cache@v4
-        with:
-          path: ~/.cache/pip
-          key: ${{ runner.os }}-pip-${{ matrix.python-version }}-${{ hashFiles('requirements/full.txt', 'requirements/cli.txt', 'requirements/partners.txt', 'pyproject.toml') }}
-          restore-keys: |
-            ${{ runner.os }}-pip-${{ matrix.python-version }}-
-
-      - name: Install smoke test dependencies
-        run: |
-          python -m pip install --upgrade pip
-          pip install -r requirements/full.txt
-          pip install -r requirements/partners.txt
-          pip install pytest pytest-asyncio
-
-      - name: Install optional fastapi-guard
-        run: pip install -r requirements/guard.txt
-
-      - name: Install optional LightRAG SDK
-        if: matrix.python-version == '3.12'
-        run: scripts/install_vendored.sh
-
-      - name: Install optional GraphRAG SDK
-        if: matrix.python-version == '3.12'
-        run: pip install "graphrag>=3.0.1,<4.0.0"
-
-      - name: Create minimal runtime config
-        run: |
-          mkdir -p data/user/settings
-          cat > data/user/settings/main.yaml <<'YAML'
-          system:
-            language: en
-          logging:
-            level: WARNING
-          YAML
-          cp tests/fixtures/ci_model_catalog.json data/user/settings/model_catalog.json
-
-      - name: Run Python tests
-        run: |
-          echo "🧪 Running Python tests on Python ${{ matrix.python-version }}"
-          pytest -q -m "not integration" tests deeptutor/learning/tests
+      - name: Run the full suite with native engine and Redis
         env:
-          PYTHONPATH: ${{ github.workspace }}
           DEEPTUTOR_TEST_REDIS_URL: redis://127.0.0.1:6379/0
+        run: bash scripts/ci/backend.sh
 
-  # Baseline, not a gate: #2354 tracks the Windows-specific failures that keep
-  # this leg red. Running it on the nightly schedule and on demand gives a
-  # comparable count run to run, and it never blocks a pull request.
   python-tests-windows-baseline:
     name: Python Tests baseline (windows-latest)
     if: vars.RJ_ENABLE_EXTENDED_CI == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
     runs-on: windows-latest
-    continue-on-error: true
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
+        with:
+          persist-credentials: false
 
       - name: Set up Python 3.12
         uses: actions/setup-python@v5
@@ -494,17 +504,17 @@ jobs:
           name: windows-pytest-report
           path: windows-pytest.xml
           if-no-files-found: ignore
-
   video-lesson-sandbox:
-    if: vars.RJ_ENABLE_EXTENDED_CI == 'true'
     name: Video lesson isolation (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-24.04, macos-latest, windows-latest]
+        os: ${{ fromJSON(vars.RJ_ENABLE_EXTENDED_CI == 'true' && '["ubuntu-24.04","macos-latest","windows-latest"]' || '["ubuntu-24.04"]') }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
@@ -513,37 +523,32 @@ jobs:
           python-version: "3.11"
       - name: Install test dependencies
         run: pip install -r requirements/full.txt pytest pytest-asyncio
+      - name: Prepare the pinned video toolchain
+        working-directory: deeptutor/agents/video_lesson/remotion
+        run: npm ci --no-audit --no-fund
       - name: Check real rendering, isolation, cancellation and timeout
+        shell: bash
         env:
           DEEPTUTOR_TEST_VIDEO_SANDBOX: "1"
-          DEEPTUTOR_REMOTION_RUNTIME: ${{ runner.temp }}/remotion
+          DEEPTUTOR_REMOTION_RUNTIME: ${{ github.workspace }}/deeptutor/agents/video_lesson/remotion
           PYTHONPATH: ${{ github.workspace }}
         run: |
-          pytest -q tests/agents/video_lesson tests/services/sandbox/test_process_cancellation.py
+          python -m pytest --junitxml=video.xml -q tests/agents/video_lesson tests/services/sandbox/test_process_cancellation.py
+          python scripts/ci/verify.py video video.xml
           node --test tests/services/sandbox/javascript.test.mjs
-
   test-summary:
     name: Test Summary
-    runs-on: ubuntu-latest
-    needs: [desktop, chat-engine, lint, web-tests, multi-worker-web, import-check, python-tests, video-lesson-sandbox]
     if: always()
-
+    needs: [policy, security, lint, hygiene, modules, standalone, python-tests, web-tests, production, integrations, desktop, chat-engine, video-lesson-sandbox, multi-worker-web, import-check, python-tests-windows-baseline]
+    runs-on: ubuntu-latest
     steps:
-      - name: Check test results
-        run: |
-          echo "## 🧪 Test Results Summary" >> $GITHUB_STEP_SUMMARY
-          echo "" >> $GITHUB_STEP_SUMMARY
-          echo "| Check | Status |" >> $GITHUB_STEP_SUMMARY
-          echo "|-------|--------|" >> $GITHUB_STEP_SUMMARY
-          echo "| macOS desktop shell | ${{ needs.desktop.result == 'success' && '✅ Passed' || needs.desktop.result == 'skipped' && '⏭️ Disabled' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| TypeScript chat engine | ${{ needs.chat-engine.result == 'success' && '✅ Passed' || needs.chat-engine.result == 'skipped' && '⏭️ Disabled' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Video lesson isolation | ${{ needs.video-lesson-sandbox.result == 'success' && '✅ Passed' || needs.video-lesson-sandbox.result == 'skipped' && '⏭️ Disabled' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Lint and format | ${{ needs.lint.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Web node tests | ${{ needs.web-tests.result == 'success' && '✅ Passed' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Four-worker browser acceptance | ${{ needs.multi-worker-web.result == 'success' && '✅ Passed' || needs.multi-worker-web.result == 'skipped' && '⏭️ Fixture not configured' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Import/lazy/worker check (3.11–3.14; 3.14 on Linux/macOS/Windows) | ${{ needs.import-check.result == 'success' && '✅ Passed' || needs.import-check.result == 'skipped' && '⏭️ Disabled' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-          echo "| Python tests (3.11/3.12/3.13/3.14) | ${{ needs.python-tests.result == 'success' && '✅ Passed' || needs.python-tests.result == 'skipped' && '⏭️ Disabled' || '❌ Failed' }} |" >> $GITHUB_STEP_SUMMARY
-
-      - name: Fail if tests failed
-        if: needs.video-lesson-sandbox.result == 'failure' || needs.desktop.result == 'failure' || needs.chat-engine.result == 'failure' || needs.lint.result == 'failure' || needs.web-tests.result == 'failure' || needs.multi-worker-web.result == 'failure' || needs.import-check.result == 'failure' || needs.python-tests.result == 'failure'
-        run: exit 1
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Require every mandatory job to finish successfully
+        env:
+          NEEDS_JSON: ${{ toJSON(needs) }}
+          EXTENDED: ${{ vars.RJ_ENABLE_EXTENDED_CI == 'true' }}
+          WINDOWS_BASELINE: ${{ vars.RJ_ENABLE_EXTENDED_CI == 'true' && (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') }}
+          MULTI_WORKER: ${{ vars.DEEPTUTOR_MULTI_WORKER_E2E_URL != '' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository) }}
+        run: python3 scripts/ci/verify.py jobs

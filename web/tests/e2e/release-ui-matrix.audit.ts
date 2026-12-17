@@ -48,7 +48,15 @@ for (const theme of themes) {
               waitUntil: "domcontentloaded",
             });
             await expect(page.locator("body")).toBeVisible();
-            await page.waitForTimeout(250);
+            if (path === "/settings") {
+              // The entry page redirects client-side and briefly removes its controls.
+              await expect(page).toHaveURL(/\/settings\/general(?:\?|$)/);
+              await expect(page.locator("[data-settings-page]")).toBeVisible();
+            }
+            const controls = page.locator(
+              'a[href]:visible, button:visible:enabled, input:visible:enabled, textarea:visible:enabled, select:visible:enabled, [tabindex="0"]:visible',
+            );
+            await expect(controls.first()).toBeVisible();
 
             const rootClasses = await page
               .locator("html")
@@ -84,16 +92,9 @@ for (const theme of themes) {
               /\bsk-[A-Za-z0-9_-]{20,}\b|\bBearer\s+[A-Za-z0-9._-]{20,}/,
             );
 
-            const focusables = page.locator(
-              'a[href], button:not([disabled]), input:not([disabled]), textarea:not([disabled]), select:not([disabled]), [tabindex]:not([tabindex="-1"])',
-            );
-            if ((await focusables.count()) > 0) {
-              await page.keyboard.press("Tab");
-              const focusedTag = await page.evaluate(
-                () => document.activeElement?.tagName,
-              );
-              expect(focusedTag).not.toBe("BODY");
-            }
+            await page.keyboard.press("Tab");
+            await expect(page.locator(":focus")).toBeVisible();
+            expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
           });
         }
 

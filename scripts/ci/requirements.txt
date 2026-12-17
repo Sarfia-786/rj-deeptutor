@@ -1,0 +1,14 @@
+# Install from the repository root in an isolated Python 3.12 environment.
+-r ../../requirements/full.txt
+-r ../../requirements/partners.txt
+-r ../../requirements/guard.txt
+pytest>=8,<10
+pytest-asyncio>=0.23,<2
+build
+setuptools
+wheel
+python-pptx
+pypdf
+google-genai
+openai-agents
+coverage>=7.6,<8

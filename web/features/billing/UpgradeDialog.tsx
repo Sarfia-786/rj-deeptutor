@@ -2,14 +2,16 @@
 import dynamic from 'next/dynamic'
 import { useCallback, useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import Modal from '@/components/common/Modal'
 import { observeBillingResponses, upgradeEvent, type UpgradeReason } from './events'
 
+const Modal = dynamic(() => import('@/components/common/Modal'))
 const BillingPanel = dynamic(() => import('./BillingPanel'))
 
 export default function UpgradeDialog() {
   const { t } = useTranslation()
-  const [reason, setReason] = useState<UpgradeReason | null>(null)
+  // Keep listening immediately. Load the dialog on first use and leave it
+  // mounted when closed so the modal can restore keyboard focus.
+  const [reason, setReason] = useState<UpgradeReason | null>()
   const close = useCallback(() => setReason(null), [])
   useEffect(() => {
     const handle = (e: Event) => setReason((e as CustomEvent<UpgradeReason>).detail)
@@ -20,6 +22,7 @@ export default function UpgradeDialog() {
       window.removeEventListener(upgradeEvent, handle)
     }
   }, [])
+  if (reason === undefined) return null
   return (
     <Modal
       isOpen={reason !== null}

@@ -82,13 +82,20 @@ it('loads the upgrade panel only after a quota event and closes on Escape', asyn
     if (url === '/api/billing/me') return { plan: { source: 'default', metadata: {} } }
     throw new Error('offline')
   })
-  render(<UpgradeDialog />)
+  render(<><button>Continue tutoring</button><UpgradeDialog /></>)
+  const trigger = screen.getByRole('button', { name: 'Continue tutoring' })
+  trigger.focus()
+  expect(screen.queryByRole('dialog')).toBeNull()
   expect(requestJson).not.toHaveBeenCalled()
   fireEvent(window, new CustomEvent(upgradeEvent, { detail: 'quota_exceeded' }))
-  const dialog = screen.getByRole('dialog', { name: 'Plan limit reached' })
+  const dialog = await screen.findByRole('dialog', { name: 'Plan limit reached' })
   expect(await within(dialog).findByRole('table')).toHaveTextContent('Free')
+  await waitFor(() => expect(dialog).toContainElement(document.activeElement as HTMLElement))
   fireEvent.keyDown(dialog, { key: 'Escape' })
   expect(screen.queryByRole('dialog')).toBeNull()
+  expect(trigger).toHaveFocus()
+  fireEvent(window, new CustomEvent(upgradeEvent, { detail: 'plan_upgrade_required' }))
+  expect(await screen.findByRole('dialog', { name: 'Upgrade your plan' })).toBeVisible()
 })
 
 it('links the sidebar meter to billing and shows the current daily allowance', async () => {

@@ -1,1 +1,5 @@
 blank_issues_enabled: false
+contact_links:
+  - name: Mandatory implementation and verification guide
+    url: https://github.com/Sarfia-786/rj-deeptutor/issues/32
+    about: Check the acceptance criteria, testing commands and review requirements before starting.

@@ -1,5 +1,7 @@
 # Testing and validation
 
+Before implementing an issue, follow the [mandatory verification guide](VERIFICATION.md) and [PR evidence checklist](../.github/pull_request_template.md).
+
 [Handbook](README.md) · [Development](DEVELOPMENT.md) · [Modules](MODULES.md#validation)
 
 Use the repository's configured tools and the environment from

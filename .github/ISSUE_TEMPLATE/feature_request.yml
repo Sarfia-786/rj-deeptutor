@@ -54,3 +54,12 @@ body:
       label: Additional Context
       description: Add any other context or screenshots about the feature request here.
       placeholder: Any additional information, mockups, or examples
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance criteria and regression cases
+      description: Describe the user, action, expected result and at least one failure or recovery case. See the [verification guide](https://github.com/Sarfia-786/rj-deeptutor/issues/32).
+      placeholder: When a signed-out visitor opens a revoked study link, the page and API return 404 and disclose no private text.
+    validations:
+      required: true

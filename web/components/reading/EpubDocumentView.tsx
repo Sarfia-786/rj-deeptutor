@@ -242,6 +242,14 @@ export function EpubDocumentView({
     [],
   );
 
+  // An explicit navigation supersedes the delayed restore for the previous
+  // chapter. Otherwise a spread change can move the reader back after a jump.
+  const cancelPendingRelayout = useCallback(() => {
+    if (relayoutTimerRef.current) clearTimeout(relayoutTimerRef.current);
+    relayoutTimerRef.current = null;
+    relayoutAnchorRef.current = undefined;
+  }, []);
+
   const scheduleRelayout = useCallback((anchor?: string) => {
     if (anchor) relayoutAnchorRef.current = anchor;
     if (relayoutTimerRef.current) clearTimeout(relayoutTimerRef.current);
@@ -293,9 +301,10 @@ export function EpubDocumentView({
   const turnPage = useCallback((direction: EpubPageTurnDirection) => {
     const rendition = renditionRef.current;
     if (!rendition) return;
+    cancelPendingRelayout();
     const physical = directionForEpubLayout(direction, isRtlRef.current);
     void (physical === "next" ? rendition.next() : rendition.prev());
-  }, []);
+  }, [cancelPendingRelayout]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -532,9 +541,7 @@ export function EpubDocumentView({
     return () => {
       cancelled = true;
       if (saveTimerRef.current) clearTimeout(saveTimerRef.current);
-      if (relayoutTimerRef.current) clearTimeout(relayoutTimerRef.current);
-      relayoutTimerRef.current = null;
-      relayoutAnchorRef.current = undefined;
+      cancelPendingRelayout();
       if (rendition) {
         rendition.off("relocated", onRelocated);
         rendition.off("selected", onSelected);
@@ -546,7 +553,7 @@ export function EpubDocumentView({
       bookRef.current = null;
       host.replaceChildren();
     };
-  }, [materialId, unitCount, onSelection, t, turnPage]);
+  }, [materialId, unitCount, onSelection, t, turnPage, cancelPendingRelayout]);
 
   useEffect(() => {
     const rendition = renditionRef.current;
@@ -578,12 +585,13 @@ export function EpubDocumentView({
     );
     const sourceHref = section?.href || headingJump.sourceHref;
     if (!sourceHref) return;
+    cancelPendingRelayout();
     void renditionRef.current
       .display(`${sourceHref}#${headingJump.id}`)
       .catch(() => {
         // A damaged publisher anchor leaves the reader on the current page.
       });
-  }, [headingJump, loading]);
+  }, [headingJump, loading, cancelPendingRelayout]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -650,6 +658,7 @@ export function EpubDocumentView({
     const ref = unitRefs.find((row) => row.locator === jump.locator);
     const target = sectionTarget?.href ?? ref?.source_href;
     if (!target) return;
+    cancelPendingRelayout();
     void renditionRef.current.display(target).then(async () => {
       if (!jump.quote || !bookRef.current || !renditionRef.current) return;
       const section = bookRef.current.spine.get(jump.locator - 1);
@@ -672,7 +681,7 @@ export function EpubDocumentView({
         // Reaching the requested locator is still useful if quote search fails.
       }
     });
-  }, [jump, unitRefs]);
+  }, [jump, unitRefs, cancelPendingRelayout]);
 
   const surface =
     preferences.readerTheme === "sepia"

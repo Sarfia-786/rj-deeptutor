@@ -1,23 +1,10 @@
 name: Modular installation
 on:
-  pull_request:
-    paths:
-      - 'deeptutor/**'
-      - 'deeptutor_cli/**'
-      - 'pyproject.toml'
-      - 'build_support.py'
-      - 'setup.py'
-      - 'scripts/*module*'
-      - 'scripts/check_minimal_install.py'
-      - '.github/workflows/modules.yml'
+  workflow_call:
   workflow_dispatch:
 
-# A new push supersedes every earlier run for the same PR/branch. Without this,
-# each fix-up commit leaves the previous full matrix running to completion,
-# delaying feedback for the author and every other PR in the queue.
-concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 
 jobs:
   wheel-lifecycle:
@@ -27,6 +14,8 @@ jobs:
         python: ['3.11', '3.13']
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-python@v5
         with:
           python-version: ${{ matrix.python }}
