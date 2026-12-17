@@ -63,8 +63,10 @@ if [[ "$1" == accounts ]]; then
   node scripts/ci-accounts.mjs
 else
   export PLAYWRIGHT_JSON_OUTPUT_FILE="$run_dir/results.json"
+  reporters=list,json
+  if [[ "${GITHUB_ACTIONS:-}" == true ]]; then reporters=github,json; fi
   npx --no-install playwright test --project ui-audit --project epub-reader-chromium \
-    --workers=2 --forbid-only --retries=0 --reporter=list,json
+    --workers=2 --forbid-only --retries=0 --reporter="$reporters"
   python - "$PLAYWRIGHT_JSON_OUTPUT_FILE" <<'PY'
 import json, sys
 report = json.load(open(sys.argv[1]))

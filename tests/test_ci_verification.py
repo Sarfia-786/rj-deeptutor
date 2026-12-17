@@ -1,6 +1,7 @@
 """Exercise fail-closed CI decisions, including the false green from the original stack."""
 
 from pathlib import Path
+import re
 from xml.etree import ElementTree
 
 import pytest
@@ -34,7 +35,14 @@ def test_all_pull_requests_run_the_required_checks():
         for step in job.get("steps", []):
             assert "continue-on-error" not in step
             if "if" in step:
-                assert step.get("uses") == "actions/dependency-review-action@v4"
+                assert re.fullmatch(
+                    r"actions/dependency-review-action@[0-9a-f]{40}", step.get("uses", "")
+                )
+                assert step["if"] == "github.event_name == 'pull_request'"
+    for filename in ("tests", "modules", "ci-standalone-verify", "repository-hygiene"):
+        source = (ROOT / f".github/workflows/{filename}.yml").read_text()
+        for ref in re.findall(r"uses: (actions/[^\s]+)", source):
+            assert re.fullmatch(r"actions/[a-z-]+@[0-9a-f]{40}", ref)
     assert "scripts/ci/verify.py jobs" in gate["steps"][-1]["run"]
 
 
@@ -146,3 +154,61 @@ def test_changing_test_scripts_cannot_pass_as_a_dependency_update():
         "[tool.pytest.ini_options]",
         '[tool.pytest.ini_options]\naddopts="-k none"',
     )
+
+
+def test_skips_have_per_module_limits_and_cannot_shift_to_another_suite():
+    root = ElementTree.Element("testsuite")
+    for module in verify.SUITES["backend"]:
+        ElementTree.SubElement(root, "testcase", classname=module, name="test_run")
+    known = "tests.integration.test_prompt_cache"
+    live = ElementTree.SubElement(root, "testcase", classname=known, name="test_live")
+    ElementTree.SubElement(live, "skipped")
+    assert verify.check_tests(root, "backend") == []
+    extra = ElementTree.SubElement(root, "testcase", classname=known, name="test_extra")
+    ElementTree.SubElement(extra, "skipped")
+    assert verify.check_tests(root, "backend") == [f"Skipped {known}.test_extra"]
+    extra.set("classname", "tests.another_suite")
+    assert verify.check_tests(root, "backend") == ["Skipped tests.another_suite.test_extra"]
+
+
+def test_replacing_specific_comparisons_with_truthiness_is_detected():
+    original = "def test_denied():\n    assert result.status_code == 403\n"
+    assert policy.check_file("tests/test_api.py", original, original.replace(" == 403", ""))
+    for tautology in ("result == result", "'ok'", "1 == 1"):
+        assert policy.check_file(
+            "tests/test_api.py", original, original.replace("result.status_code == 403", tautology)
+        )
+    js = "it('denied', () => { expect(response.status).toBe(403) })"
+    weaker = js.replace("toBe(403)", "toBeTruthy()")
+    assert policy.check_file("web/tests/api.spec.ts", js, weaker)
+    assert not policy.check_file("web/tests/api.spec.ts", js, js + "\n" + weaker)
+
+
+def test_protection_requires_the_right_app_and_all_passing_contexts():
+    import json
+
+    from scripts.ci import protect_main
+
+    spec = json.loads(protect_main.RULESET.read_text())
+    assert spec["conditions"]["ref_name"] == {"include": ["refs/heads/main"], "exclude": []}
+    assert spec["bypass_actors"] == [] and spec["enforcement"] == "active"
+    rules = {rule["type"]: rule.get("parameters", {}) for rule in spec["rules"]}
+    assert "pull_request" in rules and "non_fast_forward" in rules and "deletion" in rules
+    required = rules["required_status_checks"]
+    assert required["strict_required_status_checks_policy"]
+    contexts = {c["context"] for c in required["required_status_checks"]}
+    assert len(contexts) == 17
+    for key, job in workflow()["jobs"].items():
+        if key not in verify.OPTIONAL and "name" in job and "matrix" not in job["name"]:
+            assert job["name"] in contexts
+    checks = [
+        {"app": {"id": 15368}, "status": "completed", "conclusion": "success", "name": name}
+        for name in contexts
+    ]
+    protect_main.check_contexts(spec, checks)
+    protect_main.verify_active(spec, spec)
+    for change in ({"conclusion": "failure"}, {"status": "queued"}, {"app": {"id": 1}}):
+        with pytest.raises(SystemExit, match="Missing"):
+            protect_main.check_contexts(spec, [checks[0] | change, *checks[1:]])
+    with pytest.raises(SystemExit, match="mismatch"):
+        protect_main.verify_active(spec, spec | {"enforcement": "disabled"})

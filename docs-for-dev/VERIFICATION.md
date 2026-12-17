@@ -65,7 +65,7 @@ git fetch origin main
 git diff --check origin/main
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install uv==0.13.9
+python -m pip install --upgrade pip==26.3.1 uv==0.13.9
 uv pip install -r scripts/ci/requirements.txt ruff==0.16.0 import-linter==2.11
 python -m pip check
 export PYTHONPATH="$PWD"
@@ -150,3 +150,19 @@ Run the video checks with Chrome installed. Follow the job matrix in [Tests](htt
 3. Keep all nine production JS budgets. Do not remove tests, reduce assertions, add skips or suppression comments, raise budgets or lower thresholds to pass. New npm high/critical failures, new Python audit findings and reported source or credential violations must be resolved. The three inherited Python advisory identifiers remain visible in `scripts/ci/advisories.py` and the job summary until their dependencies are replaced or patched.
 4. The review guard checks the PR template, test changes and common placeholder patterns. These checks cannot prove intent, detect all weakened assertions, or decide whether a specification is complete. Review the diff for hardcoded answers, dead controls, mocks in production, swallowed errors and bypasses. Escalate policy changes to the owner. Never approve on the basis of a badge alone.
 5. Review the current revision after rebases and conflict resolution. Re-run affected cross-feature paths, confirm required green checks and verify the merged tree. Close standalone issues with PR evidence. Check only the completed item in a master tracker. Close the tracker after all items are verified.
+
+## 7. Administrator verification
+
+The [main ruleset](https://github.com/Sarfia-786/rj-deeptutor/blob/main/scripts/ci/main-ruleset.json) describes the intended GitHub configuration. Its presence in the tree does not activate protection. After a verified push, use a trusted checkout of current main and an interactive GitHub CLI session with repository administration write access. Never put an administrator token in a PR job.
+
+```bash
+python scripts/ci/protect_main.py
+python scripts/ci/protect_main.py --apply
+gh api repos/Sarfia-786/rj-deeptutor/rules/branches/main
+```
+
+The dry run compares all 17 contexts with successful GitHub Actions checks on the current main revision. Applying creates an additive ruleset if missing, then verifies the live settings. It refuses to overwrite existing rules. Require pull requests with resolved conversations, an up-to-date branch, all 16 individual checks and the aggregate summary, no force pushes, no deletion and no listed bypass actors. This repository currently has one maintainer. The ruleset does not require a second human approval. Use the PR evidence and review the actual behavior before clicking Merge.
+
+Keep security checks, workflow definitions, test runners, coverage settings, budgets and the PR template under maintainer control. The diff validator reads the target branch's policy and requires the repository owner to submit changes to that infrastructure. It detects reduced test and assertion counts, some weaker comparisons, new skips, focus markers, suppressions and empty implementations. Require independent review for changes to enforcement when another maintainer is available. When renaming a check, stage the new check before changing live requirements. Verify the replacement on main before retiring an old context.
+
+A skip in the default backend job must fit the recorded per-module bounds for optional SDKs, platforms and live services. The dedicated SDK and video suites must run without skips. Inspect every skip that overlaps the issue. Keep the pinned copy synchronized after changes with `gh issue edit 32 --body-file docs-for-dev/VERIFICATION.md`. This is an evergreen guide. Leave it open and pinned.

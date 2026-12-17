@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 import json
 import os
 from pathlib import Path
@@ -67,6 +68,36 @@ SUITES = {
 }
 
 
+# Limits for the default Linux profile. SDK and rendering cases run in
+# dedicated jobs with their optional dependencies and no permitted skips.
+# A new skipped module must never be absorbed by an unrelated skip disappearing.
+BACKEND_SKIP_LIMITS = {
+    "tests.agents.video_lesson.test_isolation": 16,
+    "tests.agents.math_animator.test_layout_probe": 3,
+    "tests.cli.test_chat_terminal": 1,
+    "tests.integration.test_prompt_cache": 1,
+    "tests.runtime.coordination.test_pocketbase_journal_integration": 1,
+    "tests.runtime.test_launcher": 1,
+    "tests.services.llm.test_codebuddy_provider": 1,
+    "tests.services.parsing.test_docling_content_list": 1,
+    "tests.services.parsing.test_mineru_process_lifecycle": 1,
+    "tests.services.partners.test_matrix_delivery_retry": 1,
+    "tests.services.rag.test_graphrag_completion_adapter": 12,
+    "tests.services.rag.test_graphrag_pandas_compat": 2,
+    "tests.services.rag.test_graphrag_pipeline": 3,
+    "tests.services.rag.test_lightrag_native_smoke": 1,
+    "tests.services.rag.test_lightrag_pipeline": 14,
+    "tests.services.rag.test_lightrag_settings_wiring": 6,
+    "tests.services.rag.test_lightrag_ingress": 5,
+    "tests.services.rag.test_lightrag_roles": 2,
+    "tests.services.rag.test_lightrag_embedding_compatibility": 1,
+    "tests.services.rag.test_llamaindex_rerank": 1,
+    "tests.services.rag.test_pipeline_integration.TestPipelineIntegration": 1,
+    "tests.services.sandbox.test_sandbox": 1,
+    "tests.services.session.test_token_encoding": 1,
+}
+
+
 def check_jobs(results, flags):
     problems = []
     if set(results) != REQUIRED | set(OPTIONAL):
@@ -91,10 +122,14 @@ def check_tests(root, suite):
         ]
         if not found:
             problems.append(f"No tests collected for {module}")
-        for case in found:
-            if case.find("skipped") is not None:
-                problems.append(f"Skipped {module}.{case.get('name')}")
+    skips = Counter()
+    limits = BACKEND_SKIP_LIMITS if suite == "backend" else {}
     for case in cases:
+        if case.find("skipped") is not None:
+            name = case.get("classname") or case.get("name")
+            skips[name] += 1
+            if skips[name] > limits.get(name, 0):
+                problems.append(f"Skipped {name}.{case.get('name')}")
         if case.find("error") is not None or case.find("failure") is not None:
             problems.append(f"Failed {case.get('classname')}.{case.get('name')}")
     return problems
@@ -125,6 +160,12 @@ def main():
         report(f"{suite} collected {len(cases)} tests, skipped {skipped}.")
         problems = check_tests(root, suite)
     if problems:
+        if os.getenv("GITHUB_ACTIONS"):
+            for problem in problems[:10]:
+                print(
+                    "::error::"
+                    + problem.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                )
         raise SystemExit("\n".join(problems))
 
 

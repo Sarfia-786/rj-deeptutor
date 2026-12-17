@@ -164,6 +164,9 @@ function kb(bytes) {
 
 function printRow(label, sizeKb, budgetKb) {
   const failed = sizeKb > budgetKb;
+  if (failed && process.env.GITHUB_ACTIONS) {
+    console.error(`::error::${label} loaded ${sizeKb} KB, above the ${budgetKb} KB budget`);
+  }
   console.log(
     `${(failed ? "FAIL" : "OK").padEnd(4)} ${label.padEnd(47)} ${String(sizeKb).padStart(4)}KB / budget ${budgetKb}KB`,
   );

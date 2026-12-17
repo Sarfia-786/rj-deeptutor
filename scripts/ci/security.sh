@@ -3,6 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/../.."
 reports=$(mktemp -d)
 trap 'rm -rf -- "$reports"' EXIT
+uv lock --check
 uvx --from bandit==1.8.6 bandit --quiet -c pyproject.toml -r deeptutor deeptutor_cli
 # Scan exact resolved versions, including transitives, without installing a
 # second copy of the project or passing any developer credentials to pip.

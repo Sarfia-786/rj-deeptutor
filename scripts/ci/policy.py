@@ -39,6 +39,15 @@ GUARDED = (
     "web/playwright.config.",
     ".gitleaks",
     ".coveragerc",
+    "pytest.ini",
+    "conftest.py",
+    "tests/conftest.py",
+    "web/tests/setup/",
+    "web/eslint.config.",
+    "web/.dependency-cruiser",
+    "web/tsconfig",
+    "ruff.toml",
+    ".ruff.toml",
     "tests/test_ci_verification.py",
     "CODEOWNERS",
 )
@@ -78,10 +87,30 @@ def python_tests(text):
             for check in ast.walk(node):
                 if isinstance(check, ast.Assert):
                     signatures["assertion in " + node.name] += 1
+                    if isinstance(check.test, ast.Compare):
+                        signatures["comparison in " + node.name] += 1
                 if isinstance(check, ast.Call):
                     name = ast.unparse(check.func).split(".")[-1]
                     if name.startswith("assert") or name in {"raises", "warns"}:
                         signatures["assertion in " + node.name] += 1
+    return signatures
+
+
+def js_tests(text):
+    signatures = Counter()
+    tests = list(JS_TEST.finditer(text))
+    for index, match in enumerate(tests):
+        title = match[1]
+        end = tests[index + 1].start() if index + 1 < len(tests) else len(text)
+        body = text[match.end() : end]
+        signatures["test " + title] += 1
+        signatures["assertions in " + title] += len(JS_ASSERTION.findall(body))
+        signatures["exact matches in " + title] += len(
+            re.findall(
+                r"\.(?:toBe|toEqual|toStrictEqual|toHaveBeenCalledWith|strictEqual|deepStrictEqual|equal|deepEqual)\s*\(",
+                body,
+            )
+        )
     return signatures
 
 
@@ -124,11 +153,28 @@ def check_file(path, before, after):
         ):
             problems.append("vacuous assertion")
         if path.endswith(".py"):
+            old_assertions = {
+                ast.dump(n.test) for n in ast.walk(ast.parse(before)) if isinstance(n, ast.Assert)
+            }
+            for node in ast.walk(ast.parse(after)):
+                if not isinstance(node, ast.Assert) or ast.dump(node.test) in old_assertions:
+                    continue
+                expr = node.test
+                if isinstance(expr, ast.Constant) and bool(expr.value):
+                    problems.append("constant assertion")
+                if (
+                    isinstance(expr, ast.Compare)
+                    and len(expr.ops) == 1
+                    and isinstance(expr.ops[0], (ast.Eq, ast.Is))
+                    and isinstance(expr.left, (ast.Name, ast.Constant))
+                    and ast.dump(expr.left) == ast.dump(expr.comparators[0])
+                ):
+                    problems.append("self-comparison assertion")
             if python_tests(before) - python_tests(after):
                 problems.append("removed test or reduced per-test assertions")
-        elif Counter(JS_TEST.findall(before)) - Counter(JS_TEST.findall(after)) or len(
-            JS_ASSERTION.findall(after)
-        ) < len(JS_ASSERTION.findall(before)):
+        elif js_tests(before) - js_tests(after) or len(JS_ASSERTION.findall(after)) < len(
+            JS_ASSERTION.findall(before)
+        ):
             problems.append("removed test or reduced assertions")
     elif path.startswith(("deeptutor/", "deeptutor_cli/", "web/", "packages/", "apps/")):
         if STUB.search(added):
@@ -204,7 +250,15 @@ def main():
             issues.append(f"{path!r} — test configuration requires a separate owner change")
         if path.endswith(CODE):
             if TEST.search(path):
-                tests = tests or bool(after.strip())
+                added = "\n".join(changed_lines(before, after))
+                tests = tests or bool(
+                    re.search(
+                        r"(?m)^\s*(?:assert\s+|with pytest\.(?:raises|warns)\b|self\.assert\w+\()",
+                        added,
+                    )
+                    if path.endswith(".py")
+                    else JS_ASSERTION.search(added)
+                )
             elif path.startswith(
                 (
                     "deeptutor/",
@@ -221,8 +275,14 @@ def main():
                 product = True
         issues.extend(f"{path!r} — {message}" for message in check_file(path, before, after))
     if product and not tests:
-        issues.append("Include a regression test for changed product code")
+        issues.append("Include a regression assertion for changed product code")
     if issues:
+        if os.environ.get("GITHUB_ACTIONS"):
+            for problem in issues[:10]:
+                print(
+                    "::error::"
+                    + problem.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+                )
         sys.exit("\n".join(issues))
     print("Diff and evidence checks passed. Review behavior against the issue before merging.")
 
