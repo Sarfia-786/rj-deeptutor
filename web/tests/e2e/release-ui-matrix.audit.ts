@@ -40,6 +40,27 @@ for (const theme of themes) {
           { selectedTheme: theme, selectedLanguage: language },
         );
         await context.route(url => url.pathname === "/api/modules", route => route.fulfill({ json: sourceModuleInventory }));
+        // Settings rehydrates from the server, overriding localStorage. Isolate
+        // each worker's preferences without writing to the shared backend.
+        await context.route(
+          (url) => url.pathname === "/api/settings",
+          async (route) => {
+            if (route.request().method() !== "GET") return route.continue();
+            const preferences = { theme, language, response_language: language };
+            if (!process.env.DEEPTUTOR_API_BASE_URL) {
+              // Also support the browser-only audit without a running API.
+              return route.fulfill({ json: { ui: preferences } });
+            }
+            const response = await route.fetch();
+            expect(response.ok()).toBe(true);
+            const settings = await response.json();
+            expect(settings.ui.language).toEqual(expect.any(String));
+            return route.fulfill({
+              response,
+              json: { ...settings, ui: { ...settings.ui, ...preferences } },
+            });
+          },
+        );
         const page = await context.newPage();
 
         for (const [surface, path] of surfaces) {
@@ -48,15 +69,23 @@ for (const theme of themes) {
               waitUntil: "domcontentloaded",
             });
             await expect(page.locator("body")).toBeVisible();
+            const general = page.locator('[data-settings-page="general"]');
+            const languageSelect = general.getByRole("combobox").first();
             if (path === "/settings") {
               // The entry page redirects client-side and briefly removes its controls.
               await expect(page).toHaveURL(/\/settings\/general(?:\?|$)/);
-              await expect(page.locator("[data-settings-page]")).toBeVisible();
+              await expect(general).toBeVisible();
+              // The fieldset mounts around a loading skeleton. Its external
+              // Back button is already visible while the form still has no tab stop.
+              await expect(languageSelect).toBeVisible();
+              await expect(languageSelect).toBeEnabled();
+              await expect(languageSelect).toHaveValue(language);
             }
             const controls = page.locator(
               'a[href]:visible, button:visible:enabled, input:visible:enabled, textarea:visible:enabled, select:visible:enabled, [tabindex="0"]:visible',
             );
             await expect(controls.first()).toBeVisible();
+            await expect(page.locator("html")).toHaveAttribute("lang", language);
 
             const rootClasses = await page
               .locator("html")
@@ -95,9 +124,26 @@ for (const theme of themes) {
             await page.keyboard.press("Tab");
             await expect(page.locator(":focus")).toBeVisible();
             expect(await page.evaluate(() => document.activeElement?.tagName)).not.toBe("BODY");
+            if (path === "/settings") {
+              // A fresh page starts with Back and the navigation. A section
+              // redirect can focus the content directly. Traverse at most one
+              // pass through the visible controls, without clicking or forcing focus.
+              const tabStops = await controls.count();
+              for (let tab = 1; tab < tabStops; tab++) {
+                if (await languageSelect.evaluate(el => el === document.activeElement)) break;
+                await page.keyboard.press("Tab");
+                await expect(page.locator(":focus")).toBeVisible();
+              }
+              await expect(languageSelect).toBeFocused();
+              await page.keyboard.press("Tab");
+              await expect(general.getByRole("combobox").nth(1)).toBeFocused();
+              await page.keyboard.press("Shift+Tab");
+              await expect(languageSelect).toBeFocused();
+            }
           });
         }
 
+        await context.unrouteAll({ behavior: "wait" });
         await context.close();
       });
     }
