@@ -60,7 +60,11 @@ def test_non_version_release_tags_skip_publication(publication: str) -> None:
         if publication == "pypi"
         else "github.event.release.tag_name"
     )
-    assert validator["if"] == f"startsWith({tag_expression}, 'v')"
+    assert validator["if"] == (
+        "github.repository == 'Sarfia-786/rj-deeptutor' && "
+        "vars.RJ_ENABLE_RELEASE_WORKFLOWS == 'true' && "
+        f"startsWith({tag_expression}, 'v')"
+    )
     assert document["jobs"][publish_job_name]["needs"] == "validate-release-tag"
 
 

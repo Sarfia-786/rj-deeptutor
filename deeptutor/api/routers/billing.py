@@ -2,14 +2,17 @@
 
 from __future__ import annotations
 
-from typing import Any
+from typing import Any, Literal
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, Field
+from jwt import InvalidTokenError
+from pydantic import BaseModel, Field, SecretStr
 
-from deeptutor.api.routers.auth import require_admin
+from deeptutor.api.routers.auth import require_admin, require_signed_in
+from deeptutor.multi_user import referrals
 from deeptutor.multi_user.audit import log_admin_action
+from deeptutor.multi_user.context import get_current_user
 from deeptutor.multi_user.identity import get_user_by_id
 from deeptutor.multi_user.plans import (
     PlanEntitlementError,
@@ -20,8 +23,12 @@ from deeptutor.multi_user.plans import (
     resolve_user_entitlements,
     set_user_plan,
 )
+from deeptutor.multi_user.usage_metering import current_usage
+from deeptutor.services.billing import stripe_client
+from deeptutor.services.billing.license_keys import LicenseConfigurationError, verify_license
 
 router = APIRouter()
+webhook_router = APIRouter()
 
 
 class UpdateUserPlanRequest(BaseModel):
@@ -35,9 +42,27 @@ class UpdateUserPlanRequest(BaseModel):
     metadata: dict[str, Any] = Field(default_factory=dict)
 
 
+class ActivateLicenseRequest(BaseModel):
+    license_key: SecretStr
+
+
 class EntitlementCheckRequest(BaseModel):
     feature: str | None = Field(None, description="Feature key to check (e.g., pro_exports)")
     capability: str | None = Field(None, description="Capability name to check (e.g., deep_solve)")
+
+
+class RedeemReferralRequest(BaseModel):
+    code: str = Field(min_length=1, max_length=64)
+
+
+@router.get("/referral", dependencies=[Depends(require_signed_in)])
+def referral_summary():
+    return referrals.summary()
+
+
+@router.post("/referral/redeem", dependencies=[Depends(require_signed_in)])
+def redeem_referral(body: RedeemReferralRequest):
+    return referrals.redeem(body.code)
 
 
 @router.get("/plans")
@@ -46,10 +71,38 @@ async def get_billing_plans() -> dict[str, Any]:
     return {"plans": list_plan_specs()}
 
 
+@router.get("/usage")
+def billing_usage() -> dict[str, Any]:
+    return current_usage()
+
+
 @router.get("/me")
 async def get_my_billing_plan() -> dict[str, Any]:
     """Return the current authenticated user's plan and effective entitlements."""
     return resolve_current_user_entitlements()
+
+
+@router.post("/license/activate")
+def activate_license(body: ActivateLicenseRequest) -> dict[str, Any]:
+    """Apply an offline license to the account in the request context."""
+    user = get_current_user()
+    try:
+        grant = verify_license(body.license_key.get_secret_value(), user.id)
+    except InvalidTokenError:
+        raise HTTPException(status_code=400, detail="Invalid or expired license key.") from None
+    except LicenseConfigurationError:
+        raise HTTPException(
+            status_code=503, detail="Offline license verification is unavailable."
+        ) from None
+
+    saved = set_user_plan(
+        user.id,
+        grant.tier,
+        source="license_key",
+        expires_at=grant.expires_at,
+        seat_limit=grant.seat_limit,
+    )
+    return {"plan": saved.to_dict()}
 
 
 @router.post("/entitlements/check")
@@ -120,3 +173,43 @@ async def update_admin_user_plan(user_id: str, body: UpdateUserPlanRequest) -> d
     )
     _, user_meta = record
     return resolve_user_entitlements(user_id, is_admin=user_meta.get("role") == "admin")
+
+
+class CheckoutRequest(BaseModel):
+    tier: Literal["pro", "team"]
+
+
+@router.post("/checkout")
+def create_checkout(body: CheckoutRequest):
+    try:
+        return stripe_client.checkout(get_current_user().id, body.tier)
+    except ValueError as exc:
+        raise HTTPException(409, detail=str(exc)) from exc
+    except stripe_client.BillingUnavailable as exc:
+        raise HTTPException(503, detail=str(exc)) from exc
+
+
+@router.post("/portal")
+def create_portal():
+    try:
+        return stripe_client.portal(get_current_user().id)
+    except LookupError as exc:
+        raise HTTPException(409, detail=str(exc)) from exc
+    except stripe_client.BillingUnavailable as exc:
+        raise HTTPException(503, detail=str(exc)) from exc
+
+
+@webhook_router.post("/webhooks/stripe")
+async def stripe_webhook(request: Request):
+    from starlette.concurrency import run_in_threadpool
+
+    try:
+        event = stripe_client.verify_event(
+            await request.body(), request.headers.get("stripe-signature", "")
+        )
+        await run_in_threadpool(stripe_client.apply_event, event)
+    except stripe_client.BillingUnavailable as exc:
+        raise HTTPException(503, detail=str(exc)) from exc
+    except (ValueError, KeyError, TypeError, OverflowError) as exc:
+        raise HTTPException(400, detail="Invalid Stripe webhook.") from exc
+    return {"received": True}

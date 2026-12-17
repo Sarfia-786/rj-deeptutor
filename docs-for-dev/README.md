@@ -57,6 +57,8 @@ installation before deciding to reinstall it.
 
 - [Data storage](DATA_STORAGE.md) and [workspaces](workspaces.md): runtime
   home, account/workspace scope, backups, resource assignment and migration.
+- [Offline Pro and Team licenses](OFFLINE_LICENSES.md) covers signing,
+  account activation and expiry for self-hosted installations.
 - [Server workspace picker](SERVER_WORKSPACE_PICKER.md): browsing allowed
   server folders and selecting a workspace root.
 - [Containerization](CONTAINERIZATION.md) and [request screening](SECURITY_GUARD.md):

@@ -23,6 +23,9 @@ const loading = () => (
   />
 );
 const General = dynamic(() => import("./SettingsOverview"), { loading });
+const PublicLinks = dynamic(() => import("@/features/shares/PublicLinksPanel"), { loading });
+const Classrooms = dynamic(() => import("@/features/classrooms/ClassroomsPanel"), { loading });
+const Billing = dynamic(() => import("@/features/billing/BillingPanel"), { loading });
 const Usage = dynamic(() => import("@/features/settings/sections/UsageSettingsSection"), { loading });
 const DataMigration = dynamic(() => import("@/features/settings/sections/DataMigrationSettingsSection"), { loading });
 const Status = dynamic(() => import("./SettingsRuntimePage"), { loading });
@@ -180,6 +183,9 @@ const PAGES: Record<string, React.ComponentType> = {
   general: General,
   status: Status,
   usage: Usage,
+  billing: Billing,
+  classrooms: Classrooms,
+  "public-links": PublicLinks,
   appearance: Appearance,
   network: Network,
   workspace: Workspace,
