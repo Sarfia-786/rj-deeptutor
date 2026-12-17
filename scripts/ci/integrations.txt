@@ -1,0 +1,9 @@
+-r requirements.txt
+-r ../../requirements/vendored.txt
+graphrag>=3.0.1,<4
+matrix-nio>=0.25.2,<1
+mistune>=3,<4
+nh3>=0.2.18,<1
+pandas
+pyarrow
+docling-core

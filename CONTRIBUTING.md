@@ -1,5 +1,16 @@
 # Contributing to DeepTutor
 
+<!-- verification-standard -->
+## Mandatory implementation and verification
+
+Follow the [Mandatory Feature Implementation, Testing & Verification Guide](docs-for-dev/VERIFICATION.md) and [pinned issue #32](https://github.com/Sarfia-786/rj-deeptutor/issues/32) for **every issue**, including AI-assisted changes.
+
+1. Trace the issue through the existing architecture. Map every acceptance criterion to observable behavior, a negative case and repeatable evidence.
+2. Demonstrate a failing regression or missing behavior first. Test the fix at the unit, integration and user entry points. Check persistence, permissions, failure recovery and unaffected behavior.
+3. Run the guide's local checks and every applicable feature-specific test. Inspect coverage, skips, performance, compatibility, security and documentation. Explain every exclusion.
+4. Complete the [PR checklist](.github/pull_request_template.md) with actual commands and results. Never weaken checks or hide failures. Review the integrated behavior against the full issue before merging.
+<!-- /verification-standard -->
+
 **English** | [简体中文](CONTRIBUTING_CN.md)
 
 Thanks for helping build DeepTutor! Code, docs, translations, bug reports and
@@ -26,7 +37,7 @@ two roles:
 | | Triager | Maintainer |
 | --- | --- | --- |
 | **GitHub permission** | Triage | Write |
-| **Responsibilities** | Label and route new issues, reproduce bugs, ask for missing details, close duplicates and stale items, give PRs a first response, request reviews | Everything a triager does, plus review, approve and merge PRs into `dev` in the areas they know, and look after bugs in those areas |
+| **Responsibilities** | Label and route new issues, reproduce bugs, ask for missing details, close duplicates and stale items, give PRs a first response, request reviews | Everything a triager does, plus review, approve and merge PRs into `main` in the areas they know, and look after bugs in those areas |
 | **Time** | A few hours a week | A few hours a week, with steady responses in their areas |
 
 Releases, `main`, repository settings and secrets stay with the project lead.
@@ -88,8 +99,7 @@ and leave a comment so others know you're on it.
 
 ## Pull requests
 
-**Target `dev`.** `main` only moves at a release, and PRs opened against it
-are retargeted before review.
+**Target `main`.** For a dependent PR, link the parent and explain the merge order.
 
 - **One change per PR.** Don't mix unrelated fixes, formatting or refactors.
 - **Link the issue** with `Closes #123` or `Related to #123`.
@@ -129,8 +139,8 @@ The [developer handbook](docs-for-dev/README.md) is the source of truth:
 (Python 3.11–3.14, Node.js 22 LTS):
 
 ```bash
-git clone https://github.com/<you>/DeepTutor.git && cd rj-deeptutor
-git checkout dev
+git clone https://github.com/YOUR-USERNAME/rj-deeptutor.git && cd rj-deeptutor
+git checkout main
 
 python -m pip install -r requirements/full.txt
 python -m pip install -e . --no-deps
@@ -140,5 +150,5 @@ python scripts/install_extras.py dev
 pre-commit install
 ```
 
-Then branch from `dev` (`git checkout -b fix/short-name`). Keep build outputs,
+Then branch from `main` (`git checkout -b fix/short-name`). Keep build outputs,
 runtime data and `node_modules` out of Git.

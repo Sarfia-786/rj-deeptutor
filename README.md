@@ -1,5 +1,7 @@
 # RJ DeepTutor
 
+Before implementing an issue, follow the [mandatory verification guide](docs-for-dev/VERIFICATION.md) and [PR evidence checklist](.github/pull_request_template.md).
+
 RJ DeepTutor is a standalone learning workspace for tutoring, document study, and knowledge bases. It is based on [DeepTutor](https://github.com/HKUDS/DeepTutor) and includes the LightRAG 1.5.7 source. See [source provenance](vendor/MANIFEST.md), the [Apache 2.0 license](LICENSE), and [third-party notices](THIRD_PARTY_NOTICES.md).
 
 ## Run locally with Docker

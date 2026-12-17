@@ -44,7 +44,7 @@ vi.mock("epubjs", () => ({
     open: async () => undefined,
     ready: Promise.resolve(),
     renderTo: fixture.renderTo,
-    spine: { get: () => ({ href: "one.xhtml" }) },
+    spine: { get: (index: number) => ({ href: index === 1 ? "two.xhtml" : "one.xhtml" }) },
     locations: fixture.locations,
     destroy: vi.fn(),
   }),
@@ -257,4 +257,27 @@ it("reports CFI progress inside the final chapter, including one-chapter books (
   expect(progress).toHaveBeenLastCalledWith(null);
   relocated({ start: { href: "one.xhtml", cfi: "epubcfi(/6/2)" }, atEnd: true });
   expect(progress).toHaveBeenLastCalledWith(1);
+});
+
+it("does not restore an old CFI over an explicit jump during a pending relayout", async () => {
+  const props = {
+    materialId: "book",
+    unitCount: 2,
+    unitRefs: [],
+    annotations: [],
+    onSelection: () => undefined,
+  };
+  const { rerender } = render(<EpubDocumentView {...props} jump={null} />);
+  await waitFor(() => expect(fixture.rendition.display).toHaveBeenCalled());
+  vi.useFakeTimers();
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Switch to two-page spread" }));
+    expect(fixture.rendition.spread).toHaveBeenCalledWith("auto");
+    fixture.rendition.display.mockClear();
+    rerender(<EpubDocumentView {...props} jump={{ locator: 2, nonce: 1 }} />);
+    await vi.advanceTimersByTimeAsync(200);
+    expect(fixture.rendition.display.mock.calls).toEqual([["two.xhtml"]]);
+  } finally {
+    vi.useRealTimers();
+  }
 });

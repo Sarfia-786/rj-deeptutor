@@ -1,5 +1,7 @@
 # Set Up and Troubleshoot DeepTutor with Your Agent
 
+Before implementing an issue, follow the [mandatory verification guide](VERIFICATION.md) and [PR evidence checklist](../.github/pull_request_template.md).
+
 [Handbook](README.md) · [Development](DEVELOPMENT.md) · [Modules](MODULES.md) · [Storage](DATA_STORAGE.md)
 
 This guide is for an external agent installing, configuring, and verifying
@@ -16,7 +18,7 @@ waiting:
 
 - Installation folder and any existing DeepTutor checkout.
 - Full Web app or CLI-only; default to the full app for the README setup prompt.
-- Target version or branch. This guide describes current `dev`, including the
+- Target version or branch. This guide describes current `main`, including the
   1.7.0 modular layout; use matching documentation for an older stable release.
 - LLM provider, exact model ID, and any custom/local endpoint.
 - Credential source: an existing environment variable, a private local file
@@ -31,7 +33,7 @@ used for learning materials.
 
 ## 2. Clone and install
 
-For a new full-app installation of current `dev` (macOS/Linux example):
+For a new full-app installation of current `main` (macOS/Linux example):
 
 ```bash
 git clone https://github.com/Sarfia-786/rj-deeptutor.git

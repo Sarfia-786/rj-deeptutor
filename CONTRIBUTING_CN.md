@@ -2,6 +2,8 @@
 
 [English](CONTRIBUTING.md) | **简体中文**
 
+每项任务（包括 AI 辅助开发）都必须遵循[强制实施与验证指南](docs-for-dev/VERIFICATION.md)和[置顶议题 #32](https://github.com/Sarfia-786/rj-deeptutor/issues/32)。逐项核对验收标准，先复现问题，再验证单元、集成、端到端、权限、异常恢复和兼容性。在 [PR 清单](.github/pull_request_template.md)中提供命令、结果和未覆盖的风险。禁止削弱断言、跳过测试或隐藏失败。
+
 感谢你参与 DeepTutor 的建设！写代码、改文档、做翻译、报告 bug、回答别人的问题，都是贡献。
 
 社区：[Discord](https://discord.gg/eRsjPgMU4t) ·
@@ -23,7 +25,7 @@
 | | Triager | Maintainer |
 | --- | --- | --- |
 | **GitHub 权限** | Triage | Write |
-| **职责** | 给新 issue 打标签并分派，复现 bug，追问缺失信息，关闭重复和过期的条目，给 PR 第一轮回复，邀请合适的人 review | Triager 的全部职责，另外负责审核、批准并合并自己熟悉模块中进入 `dev` 的 PR，跟进这些模块的 bug |
+| **职责** | 给新 issue 打标签并分派，复现 bug，追问缺失信息，关闭重复和过期的条目，给 PR 第一轮回复，邀请合适的人 review | Triager 的全部职责，另外负责审核、批准并合并自己熟悉模块中进入 `main` 的 PR，跟进这些模块的 bug |
 | **时间投入** | 每周几小时 | 每周几小时，并在负责的模块里保持稳定回复 |
 
 发版、`main` 分支、仓库设置和密钥由项目负责人管理。
@@ -77,7 +79,7 @@ Maintainer 也可能主动邀请表现出色的贡献者。
 
 ## Pull Request
 
-**目标分支选 `dev`。** `main` 只在发版时更新，提到 `main` 的 PR 会先被改到 `dev` 再审核。
+**目标分支选 `main`。** 有前置依赖的 PR 请注明父分支、关联 PR 和合并顺序。
 
 - **一个 PR 只做一件事。** 不要混入无关的修复、格式调整或重构。
 - **关联 issue**，写上 `Closes #123` 或 `Related to #123`。
@@ -107,8 +109,8 @@ Maintainer 也可能主动邀请表现出色的贡献者。
 以[开发者手册](docs-for-dev/README.md)为准：安装和配置看 [Agent setup](docs-for-dev/AGENT_SETUP.md)，源码开发流程看 [Development](docs-for-dev/DEVELOPMENT.md)，代码结构看 [Architecture](docs-for-dev/ARCHITECTURE.md)。简要步骤如下（Python 3.11–3.14，Node.js 22 LTS）：
 
 ```bash
-git clone https://github.com/<you>/DeepTutor.git && cd rj-deeptutor
-git checkout dev
+git clone https://github.com/YOUR-USERNAME/rj-deeptutor.git && cd rj-deeptutor
+git checkout main
 
 python -m pip install -r requirements/full.txt
 python -m pip install -e . --no-deps
@@ -118,4 +120,4 @@ python scripts/install_extras.py dev
 pre-commit install
 ```
 
-然后从 `dev` 拉分支（`git checkout -b fix/short-name`）。不要把构建产物、运行时数据和 `node_modules` 提交到 Git。
+然后从 `main` 拉分支（`git checkout -b fix/short-name`）。不要把构建产物、运行时数据和 `node_modules` 提交到 Git。

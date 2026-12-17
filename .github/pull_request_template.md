@@ -1,46 +1,29 @@
-<!--
-Thank you for contributing to DeepTutor! 🚀
+<!-- Use main unless this is a dependent PR. Link its parent and integration plan.
+Follow https://github.com/Sarfia-786/rj-deeptutor/blob/main/docs-for-dev/VERIFICATION.md -->
+## Issue and scope
 
-⚠️ BASE BRANCH: set it to `dev`, not `main`.
-GitHub preselects `main` for you and it is almost never right — `main` only
-moves at a release. A PR opened against `main` gets retargeted before it can
-be reviewed, which costs you a round trip. The selector is just above this box.
+<!-- Link #number. Use Closes #number only for a complete standalone issue.
+For a tracker, name the item. Describe dependencies and migrations. -->
 
-Please ensure your PR is ready for review and follows our contribution guidelines.
-For more details, see our [CONTRIBUTING.md](https://github.com/HKUDS/DeepTutor/blob/dev/CONTRIBUTING.md).
--->
+## Acceptance evidence
 
-### Description
-*A clear and concise description of the changes.*
+<!-- Map each criterion to an observable result, a test name or a reproduction.
+Include a failure before the fix and the passing result. Name any simulated boundary. -->
 
-### Related Issues
-- Closes #...
-- Related to #...
+## Commands and results
 
-### Module(s) Affected
-- [ ] `agents`
-- [ ] `api`
-- [ ] `config`
-- [ ] `core`
-- [ ] `knowledge`
-- [ ] `logging`
-- [ ] `services`
-- [ ] `tools`
-- [ ] `utils`
-- [ ] `web` (Frontend)
-- [ ] `docs` (Documentation)
-- [ ] `scripts`
-- [ ] `tests`
-- [ ] Other: `...`
+<!-- Paste commands, tested revision/environment, pass/fail/skip counts and sanitized results.
+Include screenshots, traces or links for UI changes. Do not paste credentials or private data. -->
 
-### Checklist
-- [ ] **This PR targets `dev`** (not `main` — see the base-branch selector above).
-- [ ] I have read and followed the [contribution guidelines](https://github.com/HKUDS/DeepTutor/blob/dev/CONTRIBUTING.md).
-- [ ] My code follows the project's coding standards.
-- [ ] I have run `pre-commit run --all-files` and fixed any issues.
-- [ ] I have added relevant tests for my changes.
-- [ ] I have updated the documentation (if necessary).
-- [ ] My changes do not introduce any new security vulnerabilities.
+## Risks and exclusions
 
-### Additional Notes
-*Add any other context or screenshots about the pull request here.*
+<!-- Describe security, compatibility, performance, rollback and remaining gaps.
+For every inapplicable test category, give a specific reason. -->
+
+## Mandatory verification
+
+- [ ] **Criteria** Every issue requirement is mapped to working behavior and evidence.
+- [ ] **Regression** The tests detect the original failure and cover negative paths.
+- [ ] **Risk** Security, isolation, concurrency, performance and compatibility were evaluated.
+- [ ] **Evidence** The relevant unit, API, integration, end-to-end, build and static checks ran.
+- [ ] **Review** I checked the actual diff, documentation, skips, placeholders and remaining risks.

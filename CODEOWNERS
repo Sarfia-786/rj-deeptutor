@@ -1,1 +1,12 @@
-/README.md @pancacake
+# Verification infrastructure and the checks it invokes need maintainer review.
+/CODEOWNERS @Sarfia-786
+/.github/ @Sarfia-786
+/scripts/ci/ @Sarfia-786
+/scripts/check_*.py @Sarfia-786
+/tests/test_ci_verification.py @Sarfia-786
+/pyproject.toml @Sarfia-786
+/web/package.json @Sarfia-786
+/web/scripts/ @Sarfia-786
+/web/playwright.config.ts @Sarfia-786
+/web/vitest.config.mts @Sarfia-786
+/docs-for-dev/VERIFICATION.md @Sarfia-786

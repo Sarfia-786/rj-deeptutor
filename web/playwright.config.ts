@@ -15,6 +15,7 @@ export default defineConfig({
   reporter: [["html", { open: "never" }], ["list"]],
   use: {
     baseURL: BASE_URL,
+    launchOptions: { executablePath: process.env.CI_CHROMIUM_EXECUTABLE },
     trace: "on-first-retry",
   },
   projects: [

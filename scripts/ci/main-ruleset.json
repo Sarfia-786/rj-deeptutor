@@ -1,0 +1,109 @@
+{
+  "name": "Require verified pull requests on main",
+  "target": "branch",
+  "enforcement": "active",
+  "bypass_actors": [],
+  "conditions": {
+    "ref_name": {
+      "include": [
+        "refs/heads/main"
+      ],
+      "exclude": []
+    }
+  },
+  "rules": [
+    {
+      "type": "deletion"
+    },
+    {
+      "type": "non_fast_forward"
+    },
+    {
+      "type": "pull_request",
+      "parameters": {
+        "dismiss_stale_reviews_on_push": true,
+        "require_code_owner_review": false,
+        "require_last_push_approval": false,
+        "required_approving_review_count": 0,
+        "required_review_thread_resolution": true
+      }
+    },
+    {
+      "type": "required_status_checks",
+      "parameters": {
+        "strict_required_status_checks_policy": true,
+        "do_not_enforce_on_create": false,
+        "required_status_checks": [
+          {
+            "context": "Test Summary",
+            "integration_id": 15368
+          },
+          {
+            "context": "Desktop Shell (ubuntu-24.04)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Desktop Shell (windows-latest)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Experimental TypeScript Chat Engine",
+            "integration_id": 15368
+          },
+          {
+            "context": "Lint and Format",
+            "integration_id": 15368
+          },
+          {
+            "context": "Offline SDK integration",
+            "integration_id": 15368
+          },
+          {
+            "context": "Production build, budgets and browser tests",
+            "integration_id": 15368
+          },
+          {
+            "context": "Python Tests (Python 3.12)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Review evidence and test integrity",
+            "integration_id": 15368
+          },
+          {
+            "context": "Source, secrets and dependencies",
+            "integration_id": 15368
+          },
+          {
+            "context": "Video lesson isolation (ubuntu-24.04)",
+            "integration_id": 15368
+          },
+          {
+            "context": "Web Node Tests",
+            "integration_id": 15368
+          },
+          {
+            "context": "hygiene / Check router index fingerprint",
+            "integration_id": 15368
+          },
+          {
+            "context": "hygiene / Check tracked generated files",
+            "integration_id": 15368
+          },
+          {
+            "context": "modules / wheel-lifecycle (3.11)",
+            "integration_id": 15368
+          },
+          {
+            "context": "modules / wheel-lifecycle (3.13)",
+            "integration_id": 15368
+          },
+          {
+            "context": "standalone / verify",
+            "integration_id": 15368
+          }
+        ]
+      }
+    }
+  ]
+}
