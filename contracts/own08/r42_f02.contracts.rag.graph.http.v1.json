@@ -1,0 +1,32 @@
+{
+  "contract_id": "contracts.rag.graph.http.v1",
+  "owner": "OWN-08",
+  "feature_id": "R42-F02",
+  "title": "Ecosystem Graph RAG gRPC/MCP Service",
+  "primary_prefix": "/api/v2/rj_deeptutor/ecosystem-graph-rag-grpc-mcp-service",
+  "alias_prefix": "/api/v2/r42/f02/ecosystem-rag",
+  "cloudevent_type": "com.strataiq.r42.ecosystem_graph_rag_grpc_mcp_service.v1",
+  "tables": {
+    "state": "rj_deeptutor_core_f02_state_f02",
+    "usage_ledger": "rj_deeptutor_core_f02_usage_ledger"
+  },
+  "security": {
+    "fail_closed": true,
+    "methods": [
+      "Bearer HS256 JWT",
+      "X-API-Key SHA-256 DB lookup",
+      "dt_token cookie"
+    ],
+    "spoofable_headers_trusted": false
+  },
+  "operations": [
+    "POST /",
+    "GET /",
+    "GET /{id}",
+    "PUT /{id}",
+    "DELETE /{id}",
+    "GET /{id}/stream",
+    "GET /healthz",
+    "GET /ledger"
+  ]
+}
