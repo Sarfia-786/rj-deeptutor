@@ -1,29 +1,34 @@
-<!-- Use main unless this is a dependent PR. Link its parent and integration plan.
-Follow https://github.com/Sarfia-786/rj-deeptutor/blob/main/docs-for-dev/VERIFICATION.md -->
+<!-- Use main unless this is a dependent PR. Keep incomplete PRs in Draft.
+Follow docs/engineering/verification.md and docs-for-dev/VERIFICATION.md.
+NEVER use Closes/Fixes/Resolves on master tracker issues #28, #29, or #32 — always use Part of #<tracker>. -->
 ## Issue and scope
 
-<!-- Link #number. Use Closes #number only for a complete standalone issue.
-For a tracker, name the item. Describe dependencies and migrations. -->
+- Tracker reference: `Part of #<tracker> (<FEATURE_IDs>)`
+- Scope, DB migrations, and dependencies:
 
 ## Acceptance evidence
 
-<!-- Map each criterion to an observable result, a test name or a reproduction.
-Include a failure before the fix and the passing result. Name any simulated boundary. -->
+| Requirement / FR | Observable Result | Positive & Negative Test / Before-Fix Proof |
+| :--- | :--- | :--- |
+| FR01 | | |
+| FR02 | | |
+| FR03 | | |
 
 ## Commands and results
 
-<!-- Paste commands, tested revision/environment, pass/fail/skip counts and sanitized results.
-Include screenshots, traces or links for UI changes. Do not paste credentials or private data. -->
+- Commands executed, revision/environment, pass/fail/skip counts, and `verify_pr_evidence.py --test-report` result:
 
 ## Risks and exclusions
 
-<!-- Describe security, compatibility, performance, rollback and remaining gaps.
-For every inapplicable test category, give a specific reason. -->
+- Security, tenant isolation, concurrency, rollback, and external staging dependencies:
 
 ## Mandatory verification
 
-- [ ] **Criteria** Every issue requirement is mapped to working behavior and evidence.
-- [ ] **Regression** The tests detect the original failure and cover negative paths.
-- [ ] **Risk** Security, isolation, concurrency, performance and compatibility were evaluated.
-- [ ] **Evidence** The relevant unit, API, integration, end-to-end, build and static checks ran.
-- [ ] **Review** I checked the actual diff, documentation, skips, placeholders and remaining risks.
+- [ ] **Criteria** Every issue requirement is mapped to working 4-layer production behavior and evidence.
+- [ ] **Persistence** Real SQL migrations and live SQL repositories wired (zero volatile in-memory runtime adapters).
+- [ ] **Security & Auth** Real server-side auth guard enforced (zero spoofable identity/role headers, zero hardcoded secrets, real HMAC-SHA256/SHA-256 crypto).
+- [ ] **Regression** Positive and negative tests (400/401/403/409/429/200/201) detect the original failure with 0 skips.
+- [ ] **UI Wiring** Interactive UI page mounted in Next.js App Router with authenticated `fetch()`.
+- [ ] **Static Checks** Formatter, linter, architecture boundaries, import-linter, and router index all pass with 0 errors.
+- [ ] **Tracker Safety** Uses `Part of #<tracker>` only (never `Closes #28`, `Fixes #29`, or `Closes #32`).
+- [ ] **Review** Diff inspected for clean formatting, zero placeholders, and honest gap disclosure.

@@ -105,7 +105,13 @@ version = {attr = "deeptutor.__version__.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["deeptutor*", "deeptutor_cli*"]
+include = [
+    "deeptutor*", "deeptutor_cli*", "core*", "graphrag*", "stem*", "pedagogy*",
+    "auth*", "ai*", "telemetry*", "api*", "integrations*", "search*", "sdk*",
+    "db*", "security*", "ux*", "billing*", "collab*", "analytics*", "export*",
+    "flags*", "comms*", "enterprise*", "voice*", "ingest*", "deploy*",
+    "plugins*", "mobile*", "infra*", "apps*", "packages*",
+]
 
 [tool.setuptools.package-data]
 # Runtime data shipped inside the deeptutor package: prompt YAMLs (loaded by
