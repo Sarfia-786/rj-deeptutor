@@ -38,6 +38,8 @@ GUARDED = (
     "web/vitest.config.",
     "web/playwright.config.",
     ".gitleaks",
+    "ci/",
+    "tests/ci/",
     ".coveragerc",
     "pytest.ini",
     "conftest.py",

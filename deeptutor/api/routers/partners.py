@@ -2157,8 +2157,8 @@ async def partner_chat_ws(ws: WebSocket, partner_id: str):
                 {get_task, wait_task},
                 return_when=asyncio.FIRST_COMPLETED,
             )
-            for task in pending:
-                task.cancel()
+            for t in pending:
+                t.cancel()
             if get_task not in done:
                 break
             if not await _safe_send(get_task.result()):
@@ -2172,10 +2172,10 @@ async def partner_chat_ws(ws: WebSocket, partner_id: str):
             return_when=asyncio.FIRST_COMPLETED,
         )
         disconnected.set()
-        for task in pending:
-            task.cancel()
-        for task in done:
-            if task.exception() and not isinstance(task.exception(), WebSocketDisconnect):
+        for t in pending:
+            t.cancel()
+        for t in done:
+            if t.exception() and not isinstance(t.exception(), WebSocketDisconnect):
                 logger.exception(
                     "WebSocket task error for partner '%s'",
                     partner_id,

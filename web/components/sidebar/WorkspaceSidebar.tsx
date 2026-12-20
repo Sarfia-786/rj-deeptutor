@@ -4,6 +4,8 @@ import { activeWorkspaceId, navigateTask } from "@/lib/workspace-scope";
 import { sessionWorkspaceId } from "@/lib/session-api";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
+import Link from "next/link";
+import { Boxes } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useTranslation } from "react-i18next";
 import { LayoutSidebarShell } from "@/features/ui-layout/slots";
@@ -243,6 +245,13 @@ export default function WorkspaceSidebar() {
       onOrganizeSession={handleOrganizeSession}
       footerSlot={(collapsed) => (
         <>
+          <Link
+            href="/r42-batch-1"
+            aria-label="R42"
+            className="flex items-center gap-2 rounded-lg p-2 text-sm text-[var(--muted-foreground)] hover:text-[var(--foreground)]"
+          >
+            <Boxes size={16} aria-hidden />{!collapsed && "R42"}
+          </Link>
           <ProfileLink collapsed={collapsed} />
           <AdminLink collapsed={collapsed} />
           <LogoutButton collapsed={collapsed} />

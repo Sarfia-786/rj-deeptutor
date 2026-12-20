@@ -22,13 +22,17 @@ from dataclasses import dataclass
 import hashlib
 import hmac
 import json
+import math
 import os
-import sqlite3
 import threading
 import time
 from typing import Any, Callable
+from urllib.parse import urlsplit
+import uuid
 
 from fastapi import Cookie, Header, HTTPException, Request, Response, status
+
+from core.r42_database import database_path, sqlite_connection
 
 NO_STORE_HEADERS = {"Cache-Control": "no-store"}
 ROLE_HIERARCHY: dict[str, int] = {
@@ -50,6 +54,12 @@ CREATE TABLE IF NOT EXISTS r42_api_keys (
     revoked INTEGER NOT NULL DEFAULT 0,
     expires_at REAL,
     created_at REAL NOT NULL
+);
+CREATE TABLE IF NOT EXISTS r42_jwt_revocations (
+    jti TEXT PRIMARY KEY,
+    tenant_id TEXT NOT NULL,
+    revoked_at REAL NOT NULL,
+    expires_at REAL NOT NULL
 );
 CREATE INDEX IF NOT EXISTS idx_r42_api_keys_tenant ON r42_api_keys (tenant_id, revoked);
 """
@@ -81,10 +91,9 @@ class SQLiteApiKeyRepository:
     """Real SQLite repository for SHA-256 hashed API keys (zero volatile dict runtime store)."""
 
     def __init__(self, db_path: str | None = None) -> None:
-        self.db_path = db_path or os.getenv("R42_AUTH_DB_PATH", ":memory:")
+        self.db_path = database_path("R42_AUTH_DB_PATH", db_path)
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
+        self._conn = sqlite_connection(self.db_path)
         with self._lock:
             self._conn.executescript(_API_KEY_SCHEMA_SQL)
             self._conn.commit()
@@ -103,9 +112,19 @@ class SQLiteApiKeyRepository:
         roles: tuple[str, ...],
         expires_at: float | None = None,
     ) -> str:
+        if (
+            not all(x.strip() for x in (key_id, tenant_id, actor_id))
+            or len(raw_key.strip()) < 12
+            or raw_key.strip() != raw_key
+        ):
+            raise ValueError("Invalid API key record")
+        if expires_at is not None and not math.isfinite(expires_at):
+            raise ValueError("Invalid expiration time")
+        if any(r not in ROLE_HIERARCHY for r in roles):
+            raise ValueError("Unrecognized role")
         lookup_hash = self.hash_api_key(raw_key)
-        with self._lock:
-            self._conn.execute(
+        with self._lock, self._conn:
+            cursor = self._conn.execute(
                 """
                 INSERT INTO r42_api_keys (
                     key_id, lookup_hash, tenant_id, actor_id, roles_json, revoked, expires_at, created_at
@@ -117,6 +136,9 @@ class SQLiteApiKeyRepository:
                     roles_json=excluded.roles_json,
                     revoked=0,
                     expires_at=excluded.expires_at
+                WHERE r42_api_keys.tenant_id = excluded.tenant_id
+                  AND r42_api_keys.actor_id = excluded.actor_id
+                  AND r42_api_keys.revoked = 0
                 """,
                 (
                     key_id,
@@ -128,7 +150,8 @@ class SQLiteApiKeyRepository:
                     time.time(),
                 ),
             )
-            self._conn.commit()
+            if not cursor.rowcount:
+                raise ValueError("API key cannot be reassigned or resurrected")
         return lookup_hash
 
     def revoke_key(self, key_id: str, tenant_id: str) -> bool:
@@ -158,9 +181,19 @@ class SQLiteApiKeyRepository:
         if int(row["revoked"]) != 0:
             return None
         expires_at = row["expires_at"]
-        if expires_at is not None and float(expires_at) < time.time():
+        if expires_at is not None and (
+            not math.isfinite(float(expires_at)) or float(expires_at) <= time.time()
+        ):
             return None
-        roles = tuple(str(r) for r in json.loads(row["roles_json"]))
+        try:
+            values = json.loads(row["roles_json"])
+            if not isinstance(values, list) or any(
+                not isinstance(r, str) or r not in ROLE_HIERARCHY for r in values
+            ):
+                return None
+            roles = tuple(values)
+        except (ValueError, TypeError):
+            return None
         return VerifiedPrincipal(
             actor_id=str(row["actor_id"]),
             tenant_id=str(row["tenant_id"]),
@@ -168,6 +201,29 @@ class SQLiteApiKeyRepository:
             auth_method="api_key",
             token_id=str(row["key_id"]),
         )
+
+    def revoke_token(self, tenant_id: str, jti: str, expires_at: float) -> None:
+        if not jti or not tenant_id or not math.isfinite(expires_at) or expires_at <= time.time():
+            raise ValueError("Provide a live token ID, expiration and tenant")
+        with self._lock, self._conn:
+            self._conn.execute(
+                "DELETE FROM r42_jwt_revocations WHERE expires_at <= ?", (time.time(),)
+            )
+            self._conn.execute(
+                "INSERT INTO r42_jwt_revocations VALUES (?,?,?,?) ON CONFLICT(jti) DO UPDATE "
+                "SET expires_at=max(excluded.expires_at,r42_jwt_revocations.expires_at)",
+                (jti, tenant_id, time.time(), expires_at),
+            )
+
+    def revoked(self, jti: str) -> bool:
+        with self._lock:
+            return (
+                self._conn.execute(
+                    "SELECT 1 FROM r42_jwt_revocations WHERE jti=? AND expires_at>?",
+                    (jti, time.time()),
+                ).fetchone()
+                is not None
+            )
 
     def close(self) -> None:
         with self._lock:
@@ -194,13 +250,17 @@ def set_api_key_repository(repo: SQLiteApiKeyRepository | None) -> None:
 
 def get_validated_auth_secret() -> bytes:
     """Resolve HMAC signing secret strictly from validated environment configuration."""
-    raw = os.getenv("R42_AUTH_SECRET") or os.getenv("DEEPTUTOR_AUTH_SECRET")
-    if not raw or len(raw.strip()) < 16:
+    raw = os.getenv("R42_AUTH_SECRET")
+    if (
+        not raw
+        or len(raw.strip().encode()) < 32
+        or raw.strip() == os.getenv("R42_EVENT_SIGNING_SECRET")
+    ):
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
             detail={
                 "code": "AUTH_SECRET_NOT_CONFIGURED",
-                "message": "R42_AUTH_SECRET environment variable must be configured (>= 16 chars).",
+                "message": "R42_AUTH_SECRET environment variable must be configured (>= 32 bytes).",
             },
             headers=NO_STORE_HEADERS,
         )
@@ -213,7 +273,10 @@ def _b64url_encode(data: bytes) -> str:
 
 def _b64url_decode(data: str) -> bytes:
     pad = "=" * (-len(data) % 4)
-    return base64.urlsafe_b64decode(data + pad)
+    raw = base64.b64decode(data + pad, altchars=b"-_", validate=True)
+    if _b64url_encode(raw) != data:
+        raise ValueError("Non-canonical JWT segment")
+    return raw
 
 
 def mint_hs256_token(
@@ -235,8 +298,7 @@ def mint_hs256_token(
         "iat": now,
         "exp": now + ttl_seconds,
     }
-    if jti:
-        payload["jti"] = jti
+    payload["jti"] = jti or uuid.uuid4().hex
     h_b64 = _b64url_encode(json.dumps(header, separators=(",", ":")).encode("utf-8"))
     p_b64 = _b64url_encode(json.dumps(payload, separators=(",", ":")).encode("utf-8"))
     signing_input = f"{h_b64}.{p_b64}".encode("ascii")
@@ -247,7 +309,7 @@ def mint_hs256_token(
 def verify_hs256_token(token: str, secret: bytes) -> VerifiedPrincipal | None:
     """Verify HS256 JWT signature (constant-time) and expiration; reject alg:none or tampering."""
     parts = token.split(".")
-    if len(parts) != 3:
+    if len(parts) != 3 or len(token) > 8192 or len(secret) < 32:
         return None
     try:
         header = json.loads(_b64url_decode(parts[0]).decode("utf-8"))
@@ -262,19 +324,29 @@ def verify_hs256_token(token: str, secret: bytes) -> VerifiedPrincipal | None:
     except Exception:
         return None
 
+    if not isinstance(payload, dict):
+        return None
     now = time.time()
-    exp = payload.get("exp")
-    if exp is None or float(exp) < now:
+    for field in ("exp", "iat", "nbf"):
+        value = payload.get(field)
+        if value is None and field != "exp":
+            continue
+        if type(value) not in (int, float) or abs(value) > 10**12 or not math.isfinite(value):
+            return None
+        if (field == "exp" and value <= now) or (field != "exp" and value > now):
+            return None
+    actor_id, tenant_id = payload.get("sub"), payload.get("tenant_id")
+    if not all(
+        isinstance(x, str) and x and x == x.strip() and len(x) <= 255
+        for x in (actor_id, tenant_id, payload.get("jti"))
+    ):
         return None
-    nbf = payload.get("nbf")
-    if nbf is not None and float(nbf) > now:
-        return None
-    actor_id = str(payload.get("sub") or "").strip()
-    tenant_id = str(payload.get("tenant_id") or "").strip()
     raw_roles = payload.get("roles")
-    if not actor_id or not tenant_id or not isinstance(raw_roles, list):
+    if not isinstance(raw_roles, list) or any(
+        not isinstance(r, str) or r not in ROLE_HIERARCHY for r in raw_roles
+    ):
         return None
-    roles = tuple(str(r).strip() for r in raw_roles if str(r).strip())
+    roles = tuple(raw_roles)
     return VerifiedPrincipal(
         actor_id=actor_id,
         tenant_id=tenant_id,
@@ -314,14 +386,16 @@ def resolve_principal(
     """Fail-closed server-side credential resolver."""
     principal: VerifiedPrincipal | None = None
 
-    if api_key:
+    if sum(v is not None for v in (authorization, api_key)) > 1:
+        raise _auth_error(401, "UNAUTHENTICATED", "Use one credential")
+    if api_key is not None:
         repo = key_repo or get_api_key_repository()
         principal = repo.lookup_by_raw_key(api_key.strip())
     elif authorization and authorization.lower().startswith("bearer "):
         token = authorization[7:].strip()
         secret = get_validated_auth_secret()
         principal = verify_hs256_token(token, secret)
-    elif dt_token:
+    elif dt_token and authorization is None:
         secret = get_validated_auth_secret()
         verified = verify_hs256_token(dt_token.strip(), secret)
         if verified is not None:
@@ -333,6 +407,13 @@ def resolve_principal(
                 token_id=verified.token_id,
             )
 
+    if (
+        principal is not None
+        and principal.token_id
+        and principal.auth_method != "api_key"
+        and (key_repo or get_api_key_repository()).revoked(principal.token_id)
+    ):
+        principal = None
     if principal is None:
         raise _auth_error(
             status.HTTP_401_UNAUTHORIZED,
@@ -371,6 +452,38 @@ def require_r42_principal(
     ) -> VerifiedPrincipal:
         response.headers["Cache-Control"] = "no-store"
         declared_tenant = request.headers.get("x-tenant-id")
+        if any(
+            len(request.headers.getlist(h)) > 1
+            for h in ("authorization", "x-api-key", "x-tenant-id")
+        ):
+            raise _auth_error(400, "AMBIGUOUS_CREDENTIALS", "Multiple credential headers")
+        if dt_token and authorization is None and x_api_key is None:
+            if request.scope.get("method") not in ("GET", "HEAD", "OPTIONS"):
+                origin = request.headers.get("origin")
+                if request.headers.get("sec-fetch-site") in {"cross-site", "same-site"} or (
+                    origin and urlsplit(origin).netloc != request.headers.get("host")
+                ):
+                    raise _auth_error(403, "INVALID_ORIGIN", "Cross-origin session request refused")
+            # A native login grants a personal tenant, never an organization
+            # selected by a header or an unverified client role.
+            from deeptutor.services import auth
+
+            if auth.AUTH_ENABLED:
+                from starlette.concurrency import run_in_threadpool
+
+                payload = await run_in_threadpool(auth.decode_token, dt_token)
+                if payload is not None and payload.user_id:
+                    principal = VerifiedPrincipal(
+                        payload.user_id,
+                        "personal:" + payload.user_id,
+                        ("member",),
+                        "session_cookie",
+                    )
+                    if declared_tenant:
+                        enforce_tenant_match(principal, declared_tenant)
+                    if not principal.has_any_role(required_roles):
+                        raise _auth_error(403, "FORBIDDEN_ROLE", "Insufficient account role")
+                    return principal
         return resolve_principal(
             authorization=authorization,
             api_key=x_api_key,
