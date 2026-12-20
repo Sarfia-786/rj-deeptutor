@@ -1,0 +1,32 @@
+{
+  "contract_id": "contracts.search.hybrid.http.v1",
+  "owner": "OWN-07",
+  "feature_id": "R42-F14",
+  "title": "R24 Hybrid Lexical-Vector Search Adapter",
+  "primary_prefix": "/api/v2/rj_deeptutor/r24-hybrid-lexical-vector-search-adapter",
+  "alias_prefix": "/api/v2/r42/f14/hybrid-search",
+  "cloudevent_type": "com.strataiq.r42.r24_hybrid_lexical_vector_search_adapter.v1",
+  "tables": {
+    "state": "rj_deeptutor_search_sync_checkpoints_f14",
+    "usage_ledger": "rj_deeptutor_search_f14_usage_ledger"
+  },
+  "security": {
+    "fail_closed": true,
+    "methods": [
+      "Bearer HS256 JWT",
+      "X-API-Key SHA-256 DB lookup",
+      "dt_token cookie"
+    ],
+    "spoofable_headers_trusted": false
+  },
+  "operations": [
+    "POST /",
+    "GET /",
+    "GET /{id}",
+    "PUT /{id}",
+    "DELETE /{id}",
+    "GET /{id}/stream",
+    "GET /healthz",
+    "GET /ledger"
+  ]
+}
