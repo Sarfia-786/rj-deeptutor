@@ -1,0 +1,32 @@
+{
+  "contract_id": "contracts.rag.graph.http.v1",
+  "owner": "OWN-08",
+  "feature_id": "R42-F01",
+  "title": "Multi-Tenant LightRAG 2.0 Graph Core",
+  "primary_prefix": "/api/v2/rj_deeptutor/multi-tenant-lightrag-2-0-graph-core",
+  "alias_prefix": "/api/v2/r42/f01/graph-core",
+  "cloudevent_type": "com.strataiq.r42.multi_tenant_lightrag_2_0_graph_core.v1",
+  "tables": {
+    "state": "rj_deeptutor_core_f01_state_f01",
+    "usage_ledger": "rj_deeptutor_core_f01_usage_ledger"
+  },
+  "security": {
+    "fail_closed": true,
+    "methods": [
+      "Bearer HS256 JWT",
+      "X-API-Key SHA-256 DB lookup",
+      "dt_token cookie"
+    ],
+    "spoofable_headers_trusted": false
+  },
+  "operations": [
+    "POST /",
+    "GET /",
+    "GET /{id}",
+    "PUT /{id}",
+    "DELETE /{id}",
+    "GET /{id}/stream",
+    "GET /healthz",
+    "GET /ledger"
+  ]
+}
