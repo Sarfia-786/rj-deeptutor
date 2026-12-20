@@ -194,3 +194,41 @@ def test_reject_invalid_edges_tables_and_duplicate_nodes():
             event_type="create",
             source_uri="/",
         )
+
+
+def test_migrations_fail_closed_and_roll_back_partial_schema(monkeypatch, tmp_path):
+    from core import r42_database as db
+
+    with pytest.raises(RuntimeError, match="Incomplete R42"):
+        monkeypatch.setattr(db, "MIGRATIONS_DIR", tmp_path)
+        repository(tmp_path / "missing.db")
+    for n in range(1, 19):
+        (tmp_path / f"step_{n:04d}_tables.sql").write_text(f"CREATE TABLE t{n} (id TEXT);")
+    last = tmp_path / "step_0018_tables.sql"
+    last.write_text("CREATE TABLE unfinished (id")
+    path = tmp_path / "interrupted.db"
+    with pytest.raises(RuntimeError, match="Incomplete SQL"):
+        repository(path)
+    with sqlite3.connect(path) as read:
+        assert read.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall() == []
+    last.rename(tmp_path / "step_0019_tables.sql")
+    with pytest.raises(RuntimeError, match="Unexpected migration sequence"):
+        repository(path)
+
+
+def test_migration_history_rejects_drift_and_unknown_versions(tmp_path):
+    path = tmp_path / "db.sqlite"
+    repo = repository(path)
+    assert repo.db_path == str(path)
+    with pytest.raises(ValueError, match="Tenant"):
+        with repo.transaction(" "):
+            pytest.fail("A transaction needs a tenant")
+    repo.close()
+    with sqlite3.connect(path) as writer:
+        writer.execute("UPDATE r42_schema SET digest='modified'")
+    with pytest.raises(RuntimeError, match="Modified R42"):
+        repository(path)
+    with sqlite3.connect(path) as writer:
+        writer.execute("INSERT INTO r42_schema VALUES ('future.sql','future')")
+    with pytest.raises(RuntimeError, match="unknown R42"):
+        repository(path)

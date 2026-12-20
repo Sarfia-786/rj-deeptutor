@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import sys
 
-MASTER_TRACKER_ISSUES = {"4", "28", "29", "32", "116"}
+MASTER_TRACKER_ISSUES = {"4", "28", "29", "32", "116", "117"}
 
 REQUIRED_PR_SECTIONS = (
     "## Issue and scope",

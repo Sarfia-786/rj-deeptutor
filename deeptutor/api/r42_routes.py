@@ -3,6 +3,7 @@
 from copy import copy
 from importlib import import_module
 import os
+import re
 from urllib.parse import urlsplit
 
 from fastapi import (
@@ -107,6 +108,7 @@ def mount_r42_routes(app: FastAPI) -> None:
         http = copy(router)
         http.routes = []
         methods = set()
+        actions = set()
         for route in router.routes:
             if not isinstance(route, (APIRoute, APIWebSocketRoute)) or not any(
                 route.path == base or route.path.startswith(base + "/")
@@ -121,11 +123,26 @@ def mount_r42_routes(app: FastAPI) -> None:
             http.routes.append(route)
             if route.path == feature.path:
                 methods.update(route.methods)
+            elif "POST" in route.methods:
+                # Expose only installed, single-resource JSON actions. Webhooks
+                # and nested routes require their own transport or review UI.
+                parent = feature.path + "/{resource_id}/"
+                if route.path.startswith(parent):
+                    action = route.path[len(parent) :]
+                    if re.fullmatch(r"[a-z][a-z0-9-]*", action) and not action.endswith("webhook"):
+                        actions.add(action)
         if "GET" not in methods:
             raise RuntimeError(f"Missing collection endpoint for {key}")
         # Also guard the router itself, including auxiliary actions and aliases.
         app.include_router(http, dependencies=[Depends(guard)])
-        available.append({"id": key, "path": feature.path, "batch": (int(key[-2:]) - 1) // 5 + 1})
+        available.append(
+            {
+                "id": key,
+                "path": feature.path,
+                "batch": (int(key[-2:]) - 1) // 5 + 1,
+                "actions": sorted(actions),
+            }
+        )
 
     @app.get("/api/v2/r42/catalog", tags=["R42"])
     async def catalog(principal: VerifiedPrincipal = Depends(guard)) -> dict:

@@ -265,6 +265,7 @@ def main():
                 (
                     "deeptutor/",
                     "deeptutor_cli/",
+                    "core/",
                     "web/app/",
                     "web/features/",
                     "web/components/",

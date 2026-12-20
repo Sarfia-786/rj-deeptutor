@@ -5,7 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiFetch, apiUrl } from "@/shared/api/client";
 
-type Feature = { id: string; path: string; batch: number };
+type Feature = { id: string; path: string; batch: number; actions: string[] };
 type Item = { resource_id: string; status: string; version: number };
 
 async function request(path: string, signal: AbortSignal, options: RequestInit = {}) {
@@ -19,27 +19,29 @@ async function request(path: string, signal: AbortSignal, options: RequestInit =
   return res.status === 204 ? null : res.json();
 }
 
-function useRecords<T>(path: string, revision: number, decode: (data: unknown) => T) {
-  const [state, setState] = useState<{ data?: T; error?: string }>({});
+function useRecords<T>(path: string, revision: number, decode: (data: unknown) => T): { data?: T; error?: string } {
+  const [state, setState] = useState<{ source: string; data?: T; error?: string }>();
+  const source = path + "#" + revision;
   useEffect(() => {
     const controller = new AbortController();
-    setState({});
     request(path, controller.signal)
       .then((data) => {
-        if (!controller.signal.aborted) setState({ data: decode(data) });
+        if (!controller.signal.aborted) setState({ source, data: decode(data) });
       })
       .catch((error) => {
-        if (!controller.signal.aborted) setState({ error: String(error.message) });
+        if (!controller.signal.aborted) setState({ source, error: String(error.message) });
       });
     return () => controller.abort();
-  }, [path, revision, decode]);
-  return state;
+  }, [path, source, decode]);
+  return state?.source === source ? state : {};
 }
 
 function catalog(data: unknown): Feature[] {
   const features = (data as { features?: Feature[] })?.features;
   if (!Array.isArray(features) || features.some((f) =>
     !/^R42-F\d\d$/.test(f.id) || !/^\/api\/v2\/rj_deeptutor\/[a-z0-9-]+$/.test(f.path)
+    || !Array.isArray(f.actions) || f.actions.some((a: unknown) =>
+      typeof a !== "string" || !/^[a-z][a-z0-9-]*$/.test(a))
     || f.batch !== Math.ceil(Number(f.id.slice(-2)) / 5)
   )) throw new Error("Invalid catalog");
   return features;
@@ -53,6 +55,7 @@ function items(data: unknown): Item[] {
   return data;
 }
 
+const productId = "R42";
 const button = "rounded-md border border-[var(--border)] px-3 py-2 text-sm hover:bg-[var(--background)] disabled:opacity-50";
 const input = "w-full rounded-md border border-[var(--border)] bg-transparent p-3 text-sm";
 
@@ -79,6 +82,8 @@ function Collection({ feature }: { feature: Feature }) {
   const copy = useCopy();
   const [revision, setRevision] = useState(0);
   const [editing, setEditing] = useState<Item | null>(null);
+  const [action, setAction] = useState("");
+  const [result, setResult] = useState("");
   const [fields, setFields] = useState("");
   const [failure, setFailure] = useState("");
   const [pending, setPending] = useState(false);
@@ -88,6 +93,8 @@ function Collection({ feature }: { feature: Feature }) {
   const state = useRecords(feature.path, revision, items);
   function reset() {
     setEditing(null);
+    setAction("");
+    setResult("");
     setFields("");
     setFailure("");
     setKey("");
@@ -98,6 +105,7 @@ function Collection({ feature }: { feature: Feature }) {
     const item = remove || editing;
     if (remove && !window.confirm(copy("Delete this record?", "删除此记录？"))) return;
     setFailure("");
+    setResult("");
     const controller = new AbortController();
     active.current = controller;
     setPending(true);
@@ -108,17 +116,20 @@ function Collection({ feature }: { feature: Feature }) {
         if (!data || Array.isArray(data) || typeof data !== "object" ||
             ["actor_id","tenant_id","roles","resource_id","expected_version"].some((k) => k in data))
           throw new Error("400");
-        body = JSON.stringify(editing ? { ...data, expected_version: editing.version } : data);
+        body = JSON.stringify(editing && !action ? { ...data, expected_version: editing.version } : data);
       }
-      const id = key || crypto.randomUUID();
-      setKey(id);
-      await request(feature.path + (item ? "/" + encodeURIComponent(item.resource_id) : ""),
+      const invoke = !remove && editing && action;
+      const id = (!remove && key) || crypto.randomUUID();
+      if (!remove) setKey(id);
+      const response = await request(feature.path + (item ? "/" + encodeURIComponent(item.resource_id) : "")
+          + (invoke ? "/" + invoke : ""),
         controller.signal, {
-          method: remove ? "DELETE" : editing ? "PUT" : "POST",
+          method: remove ? "DELETE" : editing && !invoke ? "PUT" : "POST",
           headers: { "Content-Type": "application/json", "Idempotency-Key": id },
           body,
         });
       reset();
+      if (invoke) setResult(JSON.stringify(response, null, 2));
     } catch (error) {
       if (!controller.signal.aborted)
         setFailure(error instanceof SyntaxError ? "400" : (error as Error).message);
@@ -133,25 +144,41 @@ function Collection({ feature }: { feature: Feature }) {
       <p role="status">{copy("Loading records…", "正在加载记录…")}</p> :
       <>
         <form onSubmit={(event) => { event.preventDefault(); void save(); }} className="space-y-2">
+          {editing && <>
+            <p>{editing.resource_id}</p>
+            <label htmlFor="r42-operation">{copy("Operation", "操作")}</label>
+            <select id="r42-operation" disabled={pending} className={input} value={action}
+              onChange={(event) => {
+                setAction(event.target.value); setFields(""); setFailure(""); setKey("");
+              }}>
+              <option value="">{copy("Edit record", "编辑记录")}</option>
+              {feature.actions.map((name) =>
+                <option key={name} value={name}>{name.replaceAll("-", " ")}</option>)}
+            </select>
+          </>}
           <label htmlFor="r42-fields">{copy("Fields for this feature (JSON object)", "功能字段（JSON 对象）")}</label>
           <textarea id="r42-fields" className={input} rows={5} required disabled={pending}
             value={fields} onChange={(event) => {setFields(event.target.value); setKey("");}} />
           <div className="flex flex-wrap gap-2">
-            <button className={button} disabled={pending || !fields.trim()}>{editing ?
+            <button className={button} disabled={pending || !fields.trim()}>{action ? copy("Run operation", "执行操作") : editing ?
               copy("Save changes", "保存更改") : copy("Create record", "新建记录")}</button>
             <button className={button} type="button" disabled={pending} onClick={reset}>
               {editing ? copy("Cancel", "取消") : copy("Reload", "重新加载")}
             </button>
           </div>
         </form>
+        {result && <div role="status">
+          <pre className="max-h-72 overflow-auto whitespace-pre-wrap">{result}</pre>
+          <button className={button} onClick={() => setResult("")}>{copy("Dismiss", "关闭")}</button>
+        </div>}
         {failure && <Failure code={failure} retry={reset} />}
         {!state.data.length && <p>{copy("No records yet.", "暂无记录。")}</p>}
         {state.data.map((row) => <div key={row.resource_id} className="flex flex-wrap items-center gap-3 border-t py-3">
-          <span className="min-w-0 flex-1 break-all">{row.resource_id} · {row.status} · v{row.version}</span>
+          <span className="min-w-0 flex-1 break-all">{row.resource_id} · {row.status} · {`v${row.version}`}</span>
           <button className={button} disabled={pending} onClick={() => {
-            setEditing(row); setFields(""); setKey(""); setFailure("");
-          }}>{copy("Edit", "编辑")}</button>
-          <button className={button} disabled={pending} onClick={() => void save(row)}>{copy("Delete", "删除")}</button>
+            setEditing(row); setAction(""); setResult(""); setFields(""); setKey(""); setFailure("");
+          }}>{copy("Edit or run", "编辑或执行")}</button>
+          <button className={button} disabled={pending || !!editing} onClick={() => void save(row)}>{copy("Delete", "删除")}</button>
         </div>)}
       </>}
   </section>;
@@ -166,8 +193,8 @@ export default function R42Workspace({ batch }: { batch: number }) {
   const selected = choices?.find((f) => f.id === selection) ?? choices?.[0];
   return <div className="h-full overflow-y-auto">
     <div className="mx-auto max-w-4xl space-y-6 px-5 py-8">
-      <h1 className="text-2xl font-semibold">R42 · {copy("Workspace", "工作区")} {batch}</h1>
-      <nav aria-label="R42" className="flex flex-wrap gap-2">
+      <h1 className="text-2xl font-semibold">{productId} · {copy("Workspace", "工作区")} {batch}</h1>
+      <nav aria-label={productId} className="flex flex-wrap gap-2">
         {Array.from({ length: 16 }, (_, i) => i + 1).map((n) =>
           <Link key={n} href={`/r42-batch-${n}`} aria-current={n === batch ? "page" : undefined}
             className={button + (n === batch ? " bg-[var(--primary)]/15 font-bold" : "")}>{n}</Link>)}

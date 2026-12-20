@@ -201,6 +201,13 @@ def test_authenticated_feature_mount_and_namespace_checks(service, monkeypatch):
     def records(identity=Depends(require_r42_principal())):
         return repo.list_active(tenant_id=identity.tenant_id)
 
+    @module.router.post(spec.path + "/{resource_id}/read-version")
+    def version(resource_id: str, identity=Depends(require_r42_principal())):
+        return repo.get(tenant_id=identity.tenant_id, resource_id=resource_id).version
+
+    module.router.add_api_route(
+        spec.path + "/{resource_id}/billing-webhook", version, methods=["POST"]
+    )
     monkeypatch.setitem(sys.modules, module.__name__, module)
     monkeypatch.setenv("R42_ENABLED_FEATURES", "R42-F01")
     live = FastAPI()
@@ -209,7 +216,7 @@ def test_authenticated_feature_mount_and_namespace_checks(service, monkeypatch):
     assert client.get(spec.path).status_code == 401
     h = {"Authorization": "Bearer " + _token()}
     assert client.get(CATALOG, headers=h).json()["features"] == [
-        {"id": "R42-F01", "batch": 1, "path": spec.path}
+        {"id": "R42-F01", "batch": 1, "path": spec.path, "actions": ["read-version"]}
     ]
     record, _ = repo.create(
         tenant_id="tenant-1", actor_id="user", idempotency_key="catalog", payload={"name": "Angles"}
@@ -218,6 +225,9 @@ def test_authenticated_feature_mount_and_namespace_checks(service, monkeypatch):
     assert (
         client.get(spec.path, headers={"Authorization": "Bearer " + _token("other")}).json() == []
     )
+    action = f"{spec.path}/{record.resource_id}/read-version"
+    assert client.post(action).status_code == 401
+    assert client.post(action, headers=h).json() == 1
     module.ALIAS_PREFIX = "/wrong"
     with pytest.raises(RuntimeError, match="contract"):
         mount_r42_routes(FastAPI())
