@@ -1,0 +1,32 @@
+{
+  "contract_id": "contracts.rag.graph.http.v1",
+  "owner": "OWN-08",
+  "feature_id": "R42-F04",
+  "title": "R09 Programmatic Math/STEM Video Gen",
+  "primary_prefix": "/api/v2/rj_deeptutor/r09-programmatic-math-stem-video-gen",
+  "alias_prefix": "/api/v2/r42/f04/stem-video-gen",
+  "cloudevent_type": "com.strataiq.r42.r09_programmatic_math_stem_video_gen.v1",
+  "tables": {
+    "state": "rj_deeptutor_core_f04_state_f04",
+    "usage_ledger": "rj_deeptutor_core_f04_usage_ledger"
+  },
+  "security": {
+    "fail_closed": true,
+    "methods": [
+      "Bearer HS256 JWT",
+      "X-API-Key SHA-256 DB lookup",
+      "dt_token cookie"
+    ],
+    "spoofable_headers_trusted": false
+  },
+  "operations": [
+    "POST /",
+    "GET /",
+    "GET /{id}",
+    "PUT /{id}",
+    "DELETE /{id}",
+    "GET /{id}/stream",
+    "GET /healthz",
+    "GET /ledger"
+  ]
+}
