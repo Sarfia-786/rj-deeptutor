@@ -1,0 +1,32 @@
+{
+  "contract_id": "contracts.rag.graph.http.v1",
+  "owner": "OWN-08",
+  "feature_id": "R42-F03",
+  "title": "R22 Node-Level ReBAC Graph Partitioning",
+  "primary_prefix": "/api/v2/rj_deeptutor/r22-node-level-rebac-graph-partitioning",
+  "alias_prefix": "/api/v2/r42/f03/rebac-partitioning",
+  "cloudevent_type": "com.strataiq.r42.r22_node_level_rebac_graph_partitioning.v1",
+  "tables": {
+    "state": "rj_deeptutor_core_f03_state_f03",
+    "usage_ledger": "rj_deeptutor_core_f03_usage_ledger"
+  },
+  "security": {
+    "fail_closed": true,
+    "methods": [
+      "Bearer HS256 JWT",
+      "X-API-Key SHA-256 DB lookup",
+      "dt_token cookie"
+    ],
+    "spoofable_headers_trusted": false
+  },
+  "operations": [
+    "POST /",
+    "GET /",
+    "GET /{id}",
+    "PUT /{id}",
+    "DELETE /{id}",
+    "GET /{id}/stream",
+    "GET /healthz",
+    "GET /ledger"
+  ]
+}
