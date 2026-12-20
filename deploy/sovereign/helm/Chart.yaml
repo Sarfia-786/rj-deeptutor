@@ -1,0 +1,6 @@
+apiVersion: v2
+name: rj-deeptutor-sovereign
+description: Air-gapped sovereign Kubernetes deployment bundle for DeepTutor R42
+type: application
+version: 1.0.0
+appVersion: "1.0.0"

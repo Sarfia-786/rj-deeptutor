@@ -1,0 +1,18 @@
+replicaCount: 2
+image:
+  repository: registry.local/rj-deeptutor
+  digest: "sha256:0000000000000000000000000000000000000000000000000000000000000000"
+  pullPolicy: IfNotPresent
+airgap:
+  enabled: true
+  egressDenyAll: true
+service:
+  type: ClusterIP
+  port: 8001
+resources:
+  limits:
+    cpu: "2"
+    memory: "2Gi"
+  requests:
+    cpu: "500m"
+    memory: "512Mi"
