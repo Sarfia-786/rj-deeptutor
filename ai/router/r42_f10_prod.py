@@ -1,0 +1,41 @@
+"""Compatibility shim re-exporting canonical R42-F10 module symbols."""
+
+from ai.router.r38_unified_ai_router_dlp_guardrails_adapter import (
+    EVENT_TYPE,
+    FEATURE_ID,
+    LEDGER_TABLE,
+    SOURCE_URI,
+    STATE_TABLE,
+    AiRouteCreateRequest,
+    AiRouteExecuteRequest,
+    AiRouteExecuteResponse,
+    AiRouteResponse,
+    AiRouteUpdateRequest,
+    F10AiRouterDlpService,
+    ModelCandidateInput,
+    R38UnifiedAiRouterDlpAdapter,
+    compute_pareto_frontier,
+    get_f10_service,
+    reset_f10_service,
+    scan_and_redact_dlp,
+)
+
+__all__ = [
+    "EVENT_TYPE",
+    "FEATURE_ID",
+    "LEDGER_TABLE",
+    "SOURCE_URI",
+    "STATE_TABLE",
+    "AiRouteCreateRequest",
+    "AiRouteExecuteRequest",
+    "AiRouteExecuteResponse",
+    "AiRouteResponse",
+    "AiRouteUpdateRequest",
+    "F10AiRouterDlpService",
+    "ModelCandidateInput",
+    "R38UnifiedAiRouterDlpAdapter",
+    "compute_pareto_frontier",
+    "get_f10_service",
+    "reset_f10_service",
+    "scan_and_redact_dlp",
+]

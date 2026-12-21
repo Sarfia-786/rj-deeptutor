@@ -1,0 +1,32 @@
+{
+  "contract_id": "contracts.ai.router.openai.v1",
+  "owner": "OWN-04",
+  "feature_id": "R42-F10",
+  "title": "R38 Unified AI Router & DLP Guardrails",
+  "primary_prefix": "/api/v2/rj_deeptutor/r38-unified-ai-router-dlp-guardrails",
+  "alias_prefix": "/api/v2/r42/f10/ai-router-dlp",
+  "cloudevent_type": "com.strataiq.r42.r38_unified_ai_router_dlp_guardrails.v1",
+  "tables": {
+    "state": "rj_deeptutor_ai_routing_traces_f10",
+    "usage_ledger": "rj_deeptutor_ai_f10_usage_ledger"
+  },
+  "security": {
+    "fail_closed": true,
+    "methods": [
+      "Bearer HS256 JWT",
+      "X-API-Key SHA-256 DB lookup",
+      "dt_token cookie"
+    ],
+    "spoofable_headers_trusted": false
+  },
+  "operations": [
+    "POST /",
+    "GET /",
+    "GET /{id}",
+    "PUT /{id}",
+    "DELETE /{id}",
+    "GET /{id}/stream",
+    "GET /healthz",
+    "GET /ledger"
+  ]
+}
