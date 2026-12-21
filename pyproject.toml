@@ -105,9 +105,17 @@ version = {attr = "deeptutor.__version__.__version__"}
 
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["deeptutor*", "deeptutor_cli*"]
+include = [
+    "deeptutor*", "deeptutor_cli*", "core", "core.*", "db", "db.*",
+    "integrations", "integrations.*", "auth.*", "ai.*", "telemetry.*", "api.*",
+    "search.*", "sdk.*", "security.*", "ux.*", "billing.*", "collab.*",
+    "analytics.*", "export.*", "flags.*", "comms.*", "enterprise.*", "voice.*",
+    "ingest.*", "deploy.*", "plugins.*", "mobile.*", "infra.*", "stem.*",
+    "pedagogy.*", "apps.web_shell*", "apps.desktop_sync*", "packages.platform_adapter*",
+]
 
 [tool.setuptools.package-data]
+db = ["migrations/*.sql"]
 # Runtime data shipped inside the deeptutor package: prompt YAMLs (loaded by
 # PromptManager from PACKAGE_ROOT/deeptutor/.../prompts/*.yaml), markdown
 # templates (builtin SKILL.md files, vision_solver prompts), and helper shell

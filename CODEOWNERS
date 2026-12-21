@@ -10,3 +10,7 @@
 /web/playwright.config.ts @Sarfia-786
 /web/vitest.config.mts @Sarfia-786
 /docs-for-dev/VERIFICATION.md @Sarfia-786
+/core/ @Sarfia-786
+/db/migrations/ @Sarfia-786
+/deeptutor/api/r42*.py @Sarfia-786
+/.gitleaksignore @Sarfia-786

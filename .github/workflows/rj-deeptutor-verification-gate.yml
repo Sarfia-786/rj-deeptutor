@@ -1,0 +1,56 @@
+name: R42 verification
+on:
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verification_gate:
+    name: R42 PostgreSQL integration
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 4s --health-retries 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
+        with:
+          python-version: "3.12"
+      - name: Verify R42 evidence and tracker safety
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || github.sha }}
+          PR_BODY: ${{ github.event.pull_request.body }}
+        run: |
+          if git cat-file -e "$BASE_SHA:scripts/ci/verify_pr_evidence.py"; then
+            git show "$BASE_SHA:scripts/ci/verify_pr_evidence.py" > "$RUNNER_TEMP/verify.py"
+          else
+            test "$BASE_SHA" = 8cc2e558c62ec6989a72d036b55ede60bacf89ce
+            cp scripts/ci/verify_pr_evidence.py "$RUNNER_TEMP/verify.py"
+          fi
+          git diff "$BASE_SHA" HEAD > "$RUNNER_TEMP/pr.diff"
+          args=(--diff "$RUNNER_TEMP/pr.diff")
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/pr.md"
+            args+=(--pr-body "$RUNNER_TEMP/pr.md")
+          fi
+          python -I "$RUNNER_TEMP/verify.py" "${args[@]}"
+      - name: Exercise migrations, RLS, tenant concurrency and immutable ledgers
+        env:
+          R42_PG_TEST_ADMIN: postgresql://postgres:${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
+        run: |
+          python -m pip install -r scripts/ci/r42-integration.txt
+          python -m pip check
+          python -m scripts.ci.r42_postgres

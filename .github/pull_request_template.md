@@ -3,7 +3,7 @@ Follow https://github.com/Sarfia-786/rj-deeptutor/blob/main/docs-for-dev/VERIFIC
 ## Issue and scope
 
 <!-- Link #number. Use Closes #number only for a complete standalone issue.
-For a tracker, name the item. Describe dependencies and migrations. -->
+For a tracker, name the item. Describe dependencies and migrations. Never auto-close a tracker. For R42, include the feature ID and link to the relevant specification. -->
 
 ## Acceptance evidence
 
@@ -13,7 +13,7 @@ Include a failure before the fix and the passing result. Name any simulated boun
 ## Commands and results
 
 <!-- Paste commands, tested revision/environment, pass/fail/skip counts and sanitized results.
-Include screenshots, traces or links for UI changes. Do not paste credentials or private data. -->
+Include screenshots, traces or links for UI changes. For R42 include migration, isolation, session, rollback and concurrent write evidence. Do not paste credentials or private data. -->
 
 ## Risks and exclusions
 

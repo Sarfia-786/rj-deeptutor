@@ -407,6 +407,27 @@ def test_hundred_figure_textbook_keeps_late_figures_searchable_and_delivers_pixe
     )
 
 
+@pytest.mark.parametrize("suffix", [".epub", ".EPUB", ".fb2", ".mobi", ".pdf"])
+def test_pymupdf_preserves_pdf_ocr_and_uses_native_book_layout(tmp_path, monkeypatch, suffix):
+    from deeptutor.services.parsing.engines.pymupdf4llm.config import PyMuPDF4LLMConfig
+    from deeptutor.services.parsing.engines.pymupdf4llm.engine import PyMuPDF4LLMParser
+
+    options = []
+
+    def capture(source, **kwargs):
+        options.append(kwargs)
+        return Path(source).read_text(encoding="utf-8")
+
+    parser = PyMuPDF4LLMParser()
+    monkeypatch.setattr(parser, "_resolve_to_markdown", lambda: capture)
+    source = tmp_path / ("book" + suffix)
+    source.write_text("Chapter one", encoding="utf-8")
+    parser.parse(source, tmp_path, config=PyMuPDF4LLMConfig(write_images=False))
+    assert len(options) == 1
+    assert options[0].get("use_ocr", True) is (suffix == ".pdf")
+    assert (tmp_path / "book.md").read_text(encoding="utf-8") == "Chapter one"
+
+
 @pytest.mark.parametrize("suffix", [".pdf", ".epub"])
 def test_real_pymupdf_parser_extracts_pdf_and_epub_pixels(tmp_path: Path, suffix: str):
     fitz = pytest.importorskip("fitz")

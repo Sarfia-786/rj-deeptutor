@@ -109,6 +109,13 @@ services:
       # this unset: the app degrades to bwrap (Linux, if installed) or, only when
       # DEEPTUTOR_SANDBOX_ALLOW_SUBPROCESS=1, a restricted subprocess.
       - DEEPTUTOR_SANDBOX_RUNNER_URL=http://sandbox-runner:8900
+      - DEEPTUTOR_ENV=production
+      - R42_ENABLED_FEATURES=${R42_ENABLED_FEATURES:-}
+      - R42_DATABASE_URL=${R42_DATABASE_URL:-}
+      - R42_AUTH_DB_PATH=${R42_AUTH_DB_PATH:-/app/data/r42/auth.sqlite3}
+      - R42_PROD_DB_PATH=${R42_PROD_DB_PATH:-/app/data/r42/state.sqlite3}
+      - R42_AUTH_SECRET=${R42_AUTH_SECRET:-}
+      - R42_EVENT_SIGNING_SECRET=${R42_EVENT_SIGNING_SECRET:-}
       - DEEPTUTOR_ENABLE_REMOTE_HUB=${DEEPTUTOR_ENABLE_REMOTE_HUB:-false}
       - DEEPTUTOR_CHECK_UPDATES=${DEEPTUTOR_CHECK_UPDATES:-false}
       - DEEPTUTOR_EDUHUB_URL=${DEEPTUTOR_EDUHUB_URL:-}
