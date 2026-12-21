@@ -1,0 +1,32 @@
+{
+  "contract_id": "contracts.mcp.gateway.v1",
+  "owner": "OWN-20",
+  "feature_id": "R42-F12",
+  "title": "Typed MCP Server & Tool-Schema Contract",
+  "primary_prefix": "/api/v2/rj_deeptutor/typed-mcp-server-tool-schema-contract",
+  "alias_prefix": "/api/v2/r42/f12/mcp-gateway",
+  "cloudevent_type": "com.strataiq.r42.typed_mcp_server_tool_schema_contract.v1",
+  "tables": {
+    "state": "rj_deeptutor_mcp_tool_invocations_f12",
+    "usage_ledger": "rj_deeptutor_mcp_f12_usage_ledger"
+  },
+  "security": {
+    "fail_closed": true,
+    "methods": [
+      "Bearer HS256 JWT",
+      "X-API-Key SHA-256 DB lookup",
+      "dt_token cookie"
+    ],
+    "spoofable_headers_trusted": false
+  },
+  "operations": [
+    "POST /",
+    "GET /",
+    "GET /{id}",
+    "PUT /{id}",
+    "DELETE /{id}",
+    "GET /{id}/stream",
+    "GET /healthz",
+    "GET /ledger"
+  ]
+}
