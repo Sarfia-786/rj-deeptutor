@@ -1,0 +1,32 @@
+{
+  "contract_id": "contracts.rag.graph.http.v1",
+  "owner": "OWN-08",
+  "feature_id": "R42-F07",
+  "title": "R10/R02 Socratic Voice Tutoring Loop",
+  "primary_prefix": "/api/v2/rj_deeptutor/r10-r02-socratic-voice-tutoring-loop",
+  "alias_prefix": "/api/v2/r42/f07/socratic-voice",
+  "cloudevent_type": "com.strataiq.r42.r10_r02_socratic_voice_tutoring_loop.v1",
+  "tables": {
+    "state": "rj_deeptutor_core_f07_state_f07",
+    "usage_ledger": "rj_deeptutor_core_f07_usage_ledger"
+  },
+  "security": {
+    "fail_closed": true,
+    "methods": [
+      "Bearer HS256 JWT",
+      "X-API-Key SHA-256 DB lookup",
+      "dt_token cookie"
+    ],
+    "spoofable_headers_trusted": false
+  },
+  "operations": [
+    "POST /",
+    "GET /",
+    "GET /{id}",
+    "PUT /{id}",
+    "DELETE /{id}",
+    "GET /{id}/stream",
+    "GET /healthz",
+    "GET /ledger"
+  ]
+}
