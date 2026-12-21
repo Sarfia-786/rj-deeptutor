@@ -35,6 +35,17 @@ bash scripts/ci/browser.sh audit
 
 Install the CI profile with `python -m pip install -r scripts/ci/r42-integration.txt` in a fresh Python 3.12 environment. Set `R42_PG_TEST_ADMIN` **only to a disposable test database** and run `python -m scripts.ci.r42_postgres`. It creates a fresh restricted test login and objects. Destroy the test database and roles after the run. The CI service is disposable. Test repeat application of migrations, concurrent retries and updates, tenant boundaries and ledger immutability. The gate checks all 80 shared schemas, then discovers the installed `r42_f*` routers. For each installed feature, include `tests/r42_isolated/test_r42_fNN_isolated.py` with the matching two-digit number. On both primary and alias paths, anonymous reads must return 401, conflicting tenant headers must return 403 and signed members from two new tenants must receive empty lists. The gate rejects missing pairs and database errors. Test writes, rollback and domain-specific outcomes separately, including populated cross-tenant cases. A legacy adapter that opens a SQLite file or borrows a connection must move its SQL and auxiliary tables to tenant transactions and reviewed migrations before merge.
 
+## Check the release artifacts
+
+Run the same clean-install check as the Python 3.11 and 3.13 jobs. Use an empty wheel directory.
+
+```sh
+python scripts/build_modules.py --output dist/modules --module core --module server --module solve --module parsing --module research --module calendar
+python scripts/check_module_install.py --wheelhouse dist/modules --extended --server
+```
+
+The isolated interpreter must load the deployed catalog, apply the shipped SQL files and import every feature router from the installed wheels. Put shared adapter modules in a shipped, product-owned package such as `core/r42_adapters/` and update imports in the router and tests together. Avoid top-level package names owned by third-party SDKs. Check the production Docker image separately before enabling a feature.
+
 ## Upgrade, rollback and recovery
 
 Migrations in `db/migrations` are sequential, checksummed and applied transactionally. Never edit a recorded migration. Add a new numbered file and test both a fresh installation and a populated upgrade. Verify resource, ledger and outbox counts per tenant before opening traffic. If migration validation fails, leave the prior application running, inspect schema history and repair the migration in a reviewed change. Do not clear the history table.
