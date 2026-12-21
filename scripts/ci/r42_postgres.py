@@ -1,11 +1,17 @@
 """Exercise real tenant roles, locks and RLS on a throwaway PostgreSQL service."""
 
+import asyncio
 from concurrent.futures import ThreadPoolExecutor
+from importlib import import_module
 import json
 import os
+from pathlib import Path
 import secrets
+import tempfile
 import uuid
 
+from fastapi import FastAPI
+import httpx
 import psycopg
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
@@ -80,11 +86,67 @@ def verify_feature_tables() -> None:
             store.close()
 
 
+async def verify_installed_routes() -> None:
+    """A working common store does not prove the installed adapter can use it."""
+    from deeptutor.api.r42_auth_guard import mint_hs256_token
+    from deeptutor.api.r42_routes import mount_r42_routes
+
+    root = Path(__file__).resolve().parents[2]
+    modules = {p.stem for p in (root / "deeptutor/api/routers").glob("r42_f*.py")}
+    installed = {key: spec for key, spec in FEATURES.items() if spec.module in modules}
+    assert modules == {spec.module for spec in installed.values()}, "Unknown R42 router"
+    tests = {p.stem for p in (root / "tests/r42_isolated").glob("test_r42_f??_isolated.py")}
+    expected = {f"test_r42_{key[-3:].lower()}_isolated" for key in installed}
+    assert tests == expected, f"Unpaired router or isolated test: {tests ^ expected}"
+
+    secret = secrets.token_hex(32)
+    os.environ.update(
+        DEEPTUTOR_ENV="production",
+        R42_AUTH_SECRET=secret,
+        R42_ENABLED_FEATURES=",".join(installed),
+    )
+    failures = []
+    with tempfile.TemporaryDirectory() as directory:
+        os.environ["R42_AUTH_DB_PATH"] = str(Path(directory) / "sessions.sqlite")
+        app = FastAPI()
+        mount_r42_routes(app)
+        transport = httpx.ASGITransport(app=app, raise_app_exceptions=False)
+        async with httpx.AsyncClient(transport=transport, base_url="https://test.invalid") as api:
+            catalog = "/api/v2/r42/catalog"
+            assert (await api.get(catalog)).status_code == 401
+            for tenant in ("school", "library"):
+                token = mint_hs256_token(
+                    actor_id="student",
+                    tenant_id=tenant,
+                    roles=("member",),
+                    secret=secret.encode(),
+                )
+                headers = {"Authorization": "Bearer " + token}
+                response = await api.get(catalog, headers=headers)
+                assert response.status_code == 200 and response.json()["tenant"] == tenant
+                paths = {item["id"]: item["path"] for item in response.json()["features"]}
+                assert paths == {key: spec.path for key, spec in installed.items()}
+                for key, spec in installed.items():
+                    module = import_module("deeptutor.api.routers." + spec.module)
+                    for path in (spec.path, module.ALIAS_PREFIX):
+                        assert (await api.get(path)).status_code == 401, path
+                        wrong = headers | {"X-Tenant-Id": "different"}
+                        assert (await api.get(path, headers=wrong)).status_code == 403, path
+                        result = await api.get(path, headers=headers)
+                        if result.status_code != 200 or result.json() != []:
+                            failures.append(
+                                f"{key} {path} expected empty list, got HTTP {result.status_code}"
+                            )
+    if failures:
+        raise AssertionError("PostgreSQL collection failures:\n" + "\n".join(failures))
+    print(f"Verified catalog and {len(installed)} installed routers across two tenants")
+
+
 def run():
     if not __debug__:
         raise RuntimeError("Database verification requires assertions enabled")
 
-    dsn = os.environ["R42_PG_TEST_ADMIN"]
+    dsn = os.environ.pop("R42_PG_TEST_ADMIN")
     password = secrets.token_urlsafe(32)
     role = "ci_" + uuid.uuid4().hex
     with psycopg.connect(dsn) as owner:
@@ -149,6 +211,7 @@ def run():
     assert store.ledger_summary(tenant_id=tenant)["entry_count"] == 3
     store.close()
     verify_feature_tables()
+    asyncio.run(verify_installed_routes())
     print(
         f"Passed PostgreSQL migrations twice, tenant RLS, 16 creates, 8 updates, "
         f"ledger and deletion checks across {len(FEATURES)} features"

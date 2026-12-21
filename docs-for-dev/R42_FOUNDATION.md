@@ -33,7 +33,7 @@ bash scripts/ci/browser.sh accounts
 bash scripts/ci/browser.sh audit
 ```
 
-Set `R42_PG_TEST_ADMIN` **only to a disposable test database** and run `python -m scripts.ci.r42_postgres`. It creates a fresh restricted test login and objects. Destroy the test database and roles after the run. The CI service is disposable. Test repeat application of migrations, concurrent retries and updates, tenant boundaries and ledger immutability. The isolated router tests in dependent branches do not substitute for this test or domain-level acceptance.
+Install the CI profile with `python -m pip install -r scripts/ci/r42-integration.txt` in a fresh Python 3.12 environment. Set `R42_PG_TEST_ADMIN` **only to a disposable test database** and run `python -m scripts.ci.r42_postgres`. It creates a fresh restricted test login and objects. Destroy the test database and roles after the run. The CI service is disposable. Test repeat application of migrations, concurrent retries and updates, tenant boundaries and ledger immutability. The gate checks all 80 shared schemas, then discovers the installed `r42_f*` routers. For each installed feature, include `tests/r42_isolated/test_r42_fNN_isolated.py` with the matching two-digit number. On both primary and alias paths, anonymous reads must return 401, conflicting tenant headers must return 403 and signed members from two new tenants must receive empty lists. The gate rejects missing pairs and database errors. Test writes, rollback and domain-specific outcomes separately, including populated cross-tenant cases. A legacy adapter that opens a SQLite file or borrows a connection must move its SQL and auxiliary tables to tenant transactions and reviewed migrations before merge.
 
 ## Upgrade, rollback and recovery
 

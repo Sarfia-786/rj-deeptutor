@@ -51,6 +51,6 @@ jobs:
         env:
           R42_PG_TEST_ADMIN: postgresql://postgres:${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
         run: |
-          python -m pip install -r scripts/ci/r42-requirements.txt
+          python -m pip install -r scripts/ci/r42-integration.txt
           python -m pip check
           python -m scripts.ci.r42_postgres
