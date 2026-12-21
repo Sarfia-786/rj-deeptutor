@@ -1,0 +1,41 @@
+"""R42-F80 Autonomous Natural-Language AI Execution package."""
+
+from graphrag.autonomous_nl_exec.autonomous_nl_ai_execution_adapter import (
+    DOMAIN_TABLE,
+    FEATURE_ID,
+    HITL_APPROVER_ROLES,
+    LEDGER_TABLE,
+    MCP_TOOLS,
+    SOURCE_URI,
+    STATE_TABLE,
+    ApproveHitlRequest,
+    ApproveHitlResponse,
+    AutonomousExecCreateRequest,
+    AutonomousExecResponse,
+    AutonomousExecService,
+    AutonomousExecUpdateRequest,
+    ExecutePlanRequest,
+    ExecutePlanResponse,
+    get_f80_service,
+    reset_f80_service,
+)
+
+__all__ = [
+    "DOMAIN_TABLE",
+    "FEATURE_ID",
+    "HITL_APPROVER_ROLES",
+    "LEDGER_TABLE",
+    "MCP_TOOLS",
+    "SOURCE_URI",
+    "STATE_TABLE",
+    "ApproveHitlRequest",
+    "ApproveHitlResponse",
+    "AutonomousExecCreateRequest",
+    "AutonomousExecResponse",
+    "AutonomousExecService",
+    "AutonomousExecUpdateRequest",
+    "ExecutePlanRequest",
+    "ExecutePlanResponse",
+    "get_f80_service",
+    "reset_f80_service",
+]
