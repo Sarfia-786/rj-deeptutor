@@ -1,0 +1,32 @@
+{
+  "contract_id": "contracts.workflow.cloudevents.v1",
+  "owner": "OWN-05",
+  "feature_id": "R42-F13",
+  "title": "R03 CloudEvents & Durable Workflow Bridge",
+  "primary_prefix": "/api/v2/rj_deeptutor/r03-cloudevents-durable-workflow-bridge",
+  "alias_prefix": "/api/v2/r42/f13/workflow-bridge",
+  "cloudevent_type": "com.strataiq.r42.r03_cloudevents_durable_workflow_bridge.v1",
+  "tables": {
+    "state": "rj_deeptutor_cloudevents_outbox_f13",
+    "usage_ledger": "rj_deeptutor_cloudevents_f13_usage_ledger"
+  },
+  "security": {
+    "fail_closed": true,
+    "methods": [
+      "Bearer HS256 JWT",
+      "X-API-Key SHA-256 DB lookup",
+      "dt_token cookie"
+    ],
+    "spoofable_headers_trusted": false
+  },
+  "operations": [
+    "POST /",
+    "GET /",
+    "GET /{id}",
+    "PUT /{id}",
+    "DELETE /{id}",
+    "GET /{id}/stream",
+    "GET /healthz",
+    "GET /ledger"
+  ]
+}
