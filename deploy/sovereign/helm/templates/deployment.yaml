@@ -1,0 +1,25 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-deeptutor
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ .Release.Name }}-deeptutor
+  template:
+    metadata:
+      labels:
+        app: {{ .Release.Name }}-deeptutor
+    spec:
+      containers:
+        - name: deeptutor-api
+          image: "{{ .Values.image.repository }}@{{ .Values.image.digest }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - containerPort: {{ .Values.service.port }}
+          env:
+            - name: R42_AIRGAP_MODE
+              value: "{{ .Values.airgap.enabled }}"
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
