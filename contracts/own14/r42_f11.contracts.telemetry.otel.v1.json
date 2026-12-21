@@ -1,0 +1,32 @@
+{
+  "contract_id": "contracts.telemetry.otel.v1",
+  "owner": "OWN-14",
+  "feature_id": "R42-F11",
+  "title": "R07 Telemetry, Error & Usage Metering Hook",
+  "primary_prefix": "/api/v2/rj_deeptutor/r07-telemetry-error-usage-metering-hook",
+  "alias_prefix": "/api/v2/r42/f11/telemetry-slo",
+  "cloudevent_type": "com.strataiq.r42.r07_telemetry_error_usage_metering_hook.v1",
+  "tables": {
+    "state": "rj_deeptutor_telemetry_slo_windows_f11",
+    "usage_ledger": "rj_deeptutor_telemetry_f11_usage_ledger"
+  },
+  "security": {
+    "fail_closed": true,
+    "methods": [
+      "Bearer HS256 JWT",
+      "X-API-Key SHA-256 DB lookup",
+      "dt_token cookie"
+    ],
+    "spoofable_headers_trusted": false
+  },
+  "operations": [
+    "POST /",
+    "GET /",
+    "GET /{id}",
+    "PUT /{id}",
+    "DELETE /{id}",
+    "GET /{id}/stream",
+    "GET /healthz",
+    "GET /ledger"
+  ]
+}
