@@ -31,6 +31,7 @@ from urllib.parse import urlsplit
 import uuid
 
 from fastapi import Cookie, Header, HTTPException, Request, Response, status
+from starlette.requests import HTTPConnection
 
 from core.r42_database import database_path, sqlite_connection
 
@@ -438,6 +439,42 @@ def resolve_principal(
     return principal
 
 
+def same_site_origin(request: HTTPConnection) -> bool:
+    """Validate the actual browser origin for native cookies and sockets."""
+    from deeptutor.api.routers.auth import _request_frontend_host
+    from deeptutor.multi_user.session_handoff import HandoffError, canonical_host
+
+    headers = request.headers
+    if len(headers.getlist("origin")) != 1 or headers.get("sec-fetch-site") in {
+        "cross-site",
+        "same-site",
+    }:
+        return False
+    try:
+        origin = urlsplit(headers["origin"])
+        if origin.scheme not in {"http", "https"} or origin.path or origin.query or origin.fragment:
+            return False
+        # Next rewrites Host to the API address. Use its original frontend
+        # authority only from the same trusted proxy peers as native login.
+        if "x-deeptutor-frontend-host" in headers:
+            if len(headers.getlist("x-deeptutor-frontend-host")) != 1:
+                return False
+            host = _request_frontend_host(request)
+            if not host:
+                return False
+        else:
+            scheme = "https" if request.scope["scheme"] in {"https", "wss"} else "http"
+            if scheme != origin.scheme or len(headers.getlist("host")) != 1:
+                return False
+            host = headers["host"]
+        port = 443 if origin.scheme == "https" else 80
+        return canonical_host(origin.netloc, default_port=port) == canonical_host(
+            host, default_port=port
+        )
+    except (ValueError, HandoffError):
+        return False
+
+
 def require_r42_principal(
     required_roles: tuple[str, ...] = ("viewer",),
 ) -> Callable[..., VerifiedPrincipal]:
@@ -459,10 +496,7 @@ def require_r42_principal(
             raise _auth_error(400, "AMBIGUOUS_CREDENTIALS", "Multiple credential headers")
         if dt_token and authorization is None and x_api_key is None:
             if request.scope.get("method") not in ("GET", "HEAD", "OPTIONS"):
-                origin = request.headers.get("origin")
-                if request.headers.get("sec-fetch-site") in {"cross-site", "same-site"} or (
-                    origin and urlsplit(origin).netloc != request.headers.get("host")
-                ):
+                if not same_site_origin(request):
                     raise _auth_error(403, "INVALID_ORIGIN", "Cross-origin session request refused")
             # A native login grants a personal tenant, never an organization
             # selected by a header or an unverified client role.

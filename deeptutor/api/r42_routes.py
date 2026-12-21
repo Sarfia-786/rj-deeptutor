@@ -4,7 +4,6 @@ from copy import copy
 from importlib import import_module
 import os
 import re
-from urllib.parse import urlsplit
 
 from fastapi import (
     APIRouter,
@@ -24,6 +23,7 @@ from deeptutor.api.r42_auth_guard import (
     VerifiedPrincipal,
     get_validated_auth_secret,
     require_r42_principal,
+    same_site_origin,
 )
 
 
@@ -39,7 +39,7 @@ def selected_features() -> list[str]:
 
 async def _socket_identity(socket: WebSocket) -> VerifiedPrincipal:
     origin = socket.headers.get("origin")
-    if origin and urlsplit(origin).netloc != socket.headers.get("host"):
+    if origin is not None and not same_site_origin(socket):
         raise HTTPException(status_code=403, detail="Different socket origin")
     return await require_r42_principal(("member",))(
         request=socket,

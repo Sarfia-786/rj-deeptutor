@@ -86,6 +86,50 @@ def test_native_account_session_is_personal_and_cannot_select_another_tenant(ser
     assert other.json()["tenant"] == "personal:account-7"
 
 
+def test_cookie_write_checks_origin_through_native_proxy(service, monkeypatch):
+    from fastapi import Depends
+
+    from deeptutor.api.r42_auth_guard import require_r42_principal
+    from deeptutor.api.routers import auth
+
+    client, _ = service
+    accepted = []
+
+    @client.app.post("/write")
+    def write(identity=Depends(require_r42_principal(("member",)))):
+        accepted.append(identity.tenant_id)
+        return identity.tenant_id
+
+    proxied = {
+        "origin": "https://learn.example:8443",
+        "x-deeptutor-frontend-host": "learn.example:8443",
+        "sec-fetch-site": "same-origin",
+    }
+    with TestClient(client.app, client=("127.0.0.1", 4321)) as browser:
+        browser.cookies.set("dt_token", _token())
+        monkeypatch.setattr(auth, "TRUSTED_FRONTEND_PROXY_IPS", frozenset())
+        assert browser.post("/write", headers=proxied).status_code == 403
+        monkeypatch.setattr(auth, "TRUSTED_FRONTEND_PROXY_IPS", frozenset({"127.0.0.1"}))
+        for malicious in (
+            {},
+            {"origin": "null"},
+            {"origin": "https://testserver"},
+            {"origin": "http://["},
+            {"origin": "https://learn.example:8443", "x-forwarded-host": "learn.example:8443"},
+            proxied | {"origin": "https://cross.example:8443"},
+            proxied | {"origin": "https://learn.example"},
+            proxied | {"origin": "https://learn.example:8443/path"},
+            proxied | {"sec-fetch-site": "cross-site"},
+            [*proxied.items(), ("origin", "https://other.example")],
+            [*proxied.items(), ("x-deeptutor-frontend-host", "other.example")],
+        ):
+            assert browser.post("/write", headers=malicious).status_code == 403
+        assert not accepted
+        assert browser.post("/write", headers=proxied).json() == "tenant-1"
+        assert browser.post("/write", headers={"origin": "http://testserver"}).status_code == 200
+        assert accepted == ["tenant-1", "tenant-1"]
+
+
 def test_api_key_reassignment_and_revival_are_refused(service):
     client, repo = service
     key = secrets.token_hex(24)
