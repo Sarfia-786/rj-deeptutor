@@ -1,0 +1,41 @@
+"""Compatibility shim re-exporting canonical R42-F09 module symbols."""
+
+from auth.rebac.r22_authzed_rebac_tenant_isolation_adapter import (
+    EVENT_TYPE,
+    FEATURE_ID,
+    LEDGER_TABLE,
+    SOURCE_URI,
+    STATE_TABLE,
+    AuthzedRebacCreateRequest,
+    AuthzedRebacResponse,
+    AuthzedRebacUpdateRequest,
+    F09AuthzedRebacService,
+    OutboxReplayRequest,
+    OutboxReplayResponse,
+    PolicyEdgeInput,
+    R22AuthzedRebacAdapter,
+    RebacCheckRequest,
+    RebacCheckResponse,
+    get_f09_service,
+    reset_f09_service,
+)
+
+__all__ = [
+    "EVENT_TYPE",
+    "FEATURE_ID",
+    "LEDGER_TABLE",
+    "SOURCE_URI",
+    "STATE_TABLE",
+    "AuthzedRebacCreateRequest",
+    "AuthzedRebacResponse",
+    "AuthzedRebacUpdateRequest",
+    "F09AuthzedRebacService",
+    "OutboxReplayRequest",
+    "OutboxReplayResponse",
+    "PolicyEdgeInput",
+    "R22AuthzedRebacAdapter",
+    "RebacCheckRequest",
+    "RebacCheckResponse",
+    "get_f09_service",
+    "reset_f09_service",
+]

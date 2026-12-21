@@ -1,0 +1,32 @@
+{
+  "contract_id": "contracts.auth.rebac.grpc.v1",
+  "owner": "OWN-19",
+  "feature_id": "R42-F09",
+  "title": "R22 Authzed ReBAC & Tenant Isolation",
+  "primary_prefix": "/api/v2/rj_deeptutor/r22-authzed-rebac-tenant-isolation",
+  "alias_prefix": "/api/v2/r42/f09/authzed-rebac",
+  "cloudevent_type": "com.strataiq.r42.r22_authzed_rebac_tenant_isolation.v1",
+  "tables": {
+    "state": "rj_deeptutor_reliability_incidents_f09",
+    "usage_ledger": "rj_deeptutor_reliability_f09_usage_ledger"
+  },
+  "security": {
+    "fail_closed": true,
+    "methods": [
+      "Bearer HS256 JWT",
+      "X-API-Key SHA-256 DB lookup",
+      "dt_token cookie"
+    ],
+    "spoofable_headers_trusted": false
+  },
+  "operations": [
+    "POST /",
+    "GET /",
+    "GET /{id}",
+    "PUT /{id}",
+    "DELETE /{id}",
+    "GET /{id}/stream",
+    "GET /healthz",
+    "GET /ledger"
+  ]
+}
