@@ -1,6 +1,7 @@
 """Exercise real tenant roles, locks and RLS on a throwaway PostgreSQL service."""
 
 from concurrent.futures import ThreadPoolExecutor
+import json
 import os
 import secrets
 import uuid
@@ -11,10 +12,78 @@ from psycopg.conninfo import make_conninfo
 
 from core.r42_database import migrate_postgres
 from core.r42_features import FEATURES
-from core.r42_prod_runtime import R42DomainError, SQLiteR42FeatureRepository
+from core.r42_prod_runtime import (
+    R42DomainError,
+    SQLiteR42FeatureRepository,
+    canonical_json,
+    verify_hmac_sha256,
+)
+
+
+def verify_feature_tables() -> None:
+    """PostgreSQL must enforce isolation and lifecycle rules on every migrated table."""
+    run = secrets.token_hex(10)
+    who = dict(tenant_id="school-" + run, actor_id="teacher")
+    other = "library-" + run
+    for key, spec in FEATURES.items():
+        store = SQLiteR42FeatureRepository(
+            feature_id=key,
+            state_table=spec.state,
+            ledger_table=spec.ledger,
+            source_uri=spec.path,
+            event_type="audit.lifecycle",
+        )
+        try:
+            create = dict(**who, idempotency_key="same-key", payload={"name": key})
+            saved, made = store.create(**create)
+            assert made
+            assert store.create(**create) == (saved, False)
+            assert store.list_active(tenant_id=other) == []
+            rid = saved.resource_id
+            with store.transaction(other) as session:
+                assert (
+                    session.execute(
+                        f"SELECT resource_id FROM {spec.state} WHERE resource_id=?", (rid,)
+                    ).fetchall()
+                    == []
+                )
+            update = dict(**who, resource_id=rid, expected_version=1, payload_updates={"step": 2})
+            assert store.update(**update).version == 2
+            for method, args in [
+                (store.update, update),
+                (store.create, create | {"actor_id": "other"}),
+                (store.create, create | {"payload": {"name": "different"}}),
+            ]:
+                try:
+                    method(**args)
+                except R42DomainError as exc:
+                    assert exc.status_code == 409
+                else:
+                    raise AssertionError(f"{key} conflict accepted")
+            frames = list(store.stream_events(tenant_id=who["tenant_id"], resource_id=rid))
+            assert len(frames) == 2
+            for frame in frames:
+                row = json.loads(frame.split("data: ")[1])
+                assert row["event"]["tenantid"] == who["tenant_id"]
+                assert verify_hmac_sha256(canonical_json(row["event"]), row["signature_hmac"])
+            store.soft_delete(**who, resource_id=rid)
+            assert not store.list_active(tenant_id=who["tenant_id"])
+            try:
+                store.create(**create)
+            except R42DomainError as exc:
+                assert exc.status_code == 410
+            else:
+                raise AssertionError(f"{key} resurrected")
+            assert store.ledger_summary(tenant_id=who["tenant_id"])["entry_count"] == 3
+            assert store.ledger_summary(tenant_id=other)["entry_count"] == 0
+        finally:
+            store.close()
 
 
 def run():
+    if not __debug__:
+        raise RuntimeError("Database verification requires assertions enabled")
+
     dsn = os.environ["R42_PG_TEST_ADMIN"]
     password = secrets.token_urlsafe(32)
     role = "ci_" + uuid.uuid4().hex
@@ -78,8 +147,11 @@ def run():
     assert store.soft_delete(**who, resource_id=rid)["status"] == "deleted"
     assert not store.list_active(tenant_id=tenant)
     assert store.ledger_summary(tenant_id=tenant)["entry_count"] == 3
+    store.close()
+    verify_feature_tables()
     print(
-        "Passed PostgreSQL migrations twice, tenant RLS, 16 creates, 8 updates, ledger and deletion"
+        f"Passed PostgreSQL migrations twice, tenant RLS, 16 creates, 8 updates, "
+        f"ledger and deletion checks across {len(FEATURES)} features"
     )
 
 

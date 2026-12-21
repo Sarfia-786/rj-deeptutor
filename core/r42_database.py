@@ -73,8 +73,12 @@ def _apply(conn, *, postgres: bool) -> None:
                 statement = ""
         if statement.strip():
             raise RuntimeError(f"Incomplete SQL in {name}")
-        values = "%s, %s" if postgres else "?, ?"
-        conn.execute(f"INSERT INTO r42_schema VALUES ({values})", (name, digest))
+        record = (
+            "INSERT INTO r42_schema (name, digest) VALUES (%s, %s)"
+            if postgres
+            else "INSERT INTO r42_schema (name, digest) VALUES (?, ?)"
+        )
+        conn.execute(record, (name, digest))
     if postgres:
         return
     for feature in FEATURES.values():

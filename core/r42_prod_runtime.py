@@ -20,9 +20,10 @@ import hashlib
 import hmac
 import json
 import os
+import re
 import sqlite3
 import time
-from typing import Any
+from typing import Any, LiteralString
 import uuid
 
 from core.r42_database import Database, database_path
@@ -149,16 +150,19 @@ class _Window:
         with self.db.transaction(tenant_id, write=True) as conn:
             now = time.time()
             key = self.db.feature_id, tenant_id, self.kind
-            where = "feature_id=? AND tenant_id=? AND kind=?"
             conn.execute(
-                "DELETE FROM r42_guard_windows WHERE " + where + " AND observed_at <= ?",
+                "DELETE FROM r42_guard_windows WHERE feature_id=? AND tenant_id=? AND kind=? AND observed_at <= ?",
                 (*key, now - self.window_seconds),
             )
             if clear:
-                conn.execute("DELETE FROM r42_guard_windows WHERE " + where, key)
+                conn.execute(
+                    "DELETE FROM r42_guard_windows WHERE feature_id=? AND tenant_id=? AND kind=?",
+                    key,
+                )
                 return 0
             count = conn.execute(
-                "SELECT COUNT(*) AS n FROM r42_guard_windows WHERE " + where, key
+                "SELECT COUNT(*) AS n FROM r42_guard_windows WHERE feature_id=? AND tenant_id=? AND kind=?",
+                key,
             ).fetchone()["n"]
             if append:
                 if count >= self.limit and self.kind == "rate":
@@ -226,7 +230,7 @@ class StoredResource:
 
 
 class SQLiteR42FeatureRepository:
-    """SQLite-backed production repository for an R42 feature."""
+    """Transactional repository for one registered R42 feature on SQLite or PostgreSQL."""
 
     def __init__(
         self,
@@ -241,13 +245,17 @@ class SQLiteR42FeatureRepository:
         cb_threshold: int = 5,
     ) -> None:
         self.feature_id = feature_id
-        self.state_table = state_table
-        self.ledger_table = ledger_table
         self.event_type = event_type
         self.source_uri = source_uri
         feature = FEATURES.get(feature_id)
         if not feature or (feature.state, feature.ledger) != (state_table, ledger_table):
             raise ValueError("Unregistered state or usage table for R42 feature")
+        if any(
+            not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", name)
+            for name in (feature.state, feature.ledger)
+        ):
+            raise ValueError("Invalid R42 database identifier")
+        self._feature = feature
         self._database = Database(feature_id, db_path)
         self._path = (
             database_path("R42_PROD_DB_PATH", db_path)
@@ -259,6 +267,23 @@ class SQLiteR42FeatureRepository:
             failure_threshold=cb_threshold, db=self._database
         )
         self.rate_limiter = PerTenantRateLimiter(max_requests=rate_limit_max, db=self._database)
+
+    @property
+    def state_table(self) -> str:
+        return self._feature.state
+
+    @property
+    def ledger_table(self) -> str:
+        return self._feature.ledger
+
+    def _sql(self, statement: LiteralString, *, lock_row: bool = False) -> str:
+        """Bind only quoted, immutable identifiers. All data stays in driver parameters."""
+        query = statement.format(
+            state=f'"{self._feature.state}"', ledger=f'"{self._feature.ledger}"'
+        )
+        if lock_row and self._database.pool is not None:
+            return query + " FOR UPDATE"
+        return query
 
     @property
     def db_path(self) -> str:
@@ -346,12 +371,12 @@ class SQLiteR42FeatureRepository:
                 400, "NEGATIVE_LEDGER_ENTRY", "Usage ledger is immutable and non-negative."
             )
         conn.execute(
-            f"""
-            INSERT INTO {self.ledger_table} (
+            self._sql("""
+            INSERT INTO {ledger} (
                 ledger_id, tenant_id, actor_id, resource_id, operation,
                 units, cost_micro_usd, created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+            """),
             (
                 f"ldg_{uuid.uuid4().hex}",
                 tenant_id,
@@ -401,7 +426,7 @@ class SQLiteR42FeatureRepository:
                         "Idempotency-Key already used with a different request payload.",
                     )
                 row = conn.execute(
-                    f"SELECT * FROM {self.state_table} WHERE resource_id = ?",
+                    self._sql("SELECT * FROM {state} WHERE resource_id = ?"),
                     (str(existing_idem["resource_id"]),),
                 ).fetchone()
                 if row is None or row["deleted_at"] is not None:
@@ -416,12 +441,12 @@ class SQLiteR42FeatureRepository:
 
             resource_id = f"{self.feature_id.lower().replace('-', '_')}_{uuid.uuid4().hex[:12]}"
             conn.execute(
-                f"""
-                INSERT INTO {self.state_table} (
+                self._sql("""
+                INSERT INTO {state} (
                     resource_id, tenant_id, actor_id, version, status,
                     payload_json, payload_sha256, deleted_at, created_at, updated_at
                 ) VALUES (?, ?, ?, 1, ?, ?, ?, NULL, ?, ?)
-                """,
+                """),
                 (
                     resource_id,
                     tenant_id,
@@ -458,8 +483,7 @@ class SQLiteR42FeatureRepository:
                 data={"version": 1, "status": status, "payload_sha256": payload_hash},
             )
             row = conn.execute(
-                f"SELECT * FROM {self.state_table} WHERE resource_id = ?"
-                + (" FOR UPDATE" if self._database.pool else ""),
+                self._sql("SELECT * FROM {state} WHERE resource_id = ?", lock_row=True),
                 (resource_id,),
             ).fetchone()
             return self._row_to_resource(row), True
@@ -469,7 +493,7 @@ class SQLiteR42FeatureRepository:
         self.rate_limiter.consume(tenant_id)
         with self.transaction(tenant_id) as conn:
             row = conn.execute(
-                f"SELECT * FROM {self.state_table} WHERE resource_id = ?",
+                self._sql("SELECT * FROM {state} WHERE resource_id = ?"),
                 (resource_id,),
             ).fetchone()
             if row is None:
@@ -487,11 +511,11 @@ class SQLiteR42FeatureRepository:
         self.rate_limiter.consume(tenant_id)
         with self.transaction(tenant_id) as conn:
             rows = conn.execute(
-                f"""
-                SELECT * FROM {self.state_table}
+                self._sql("""
+                SELECT * FROM {state}
                 WHERE tenant_id = ? AND deleted_at IS NULL
                 ORDER BY created_at DESC
-                """,
+                """),
                 (tenant_id,),
             ).fetchall()
             return [self._row_to_resource(r) for r in rows]
@@ -512,8 +536,7 @@ class SQLiteR42FeatureRepository:
         self.rate_limiter.consume(tenant_id)
         with self.transaction(tenant_id, write=True) as conn:
             row = conn.execute(
-                f"SELECT * FROM {self.state_table} WHERE resource_id = ?"
-                + (" FOR UPDATE" if self._database.pool else ""),
+                self._sql("SELECT * FROM {state} WHERE resource_id = ?", lock_row=True),
                 (resource_id,),
             ).fetchone()
             if row is None:
@@ -540,11 +563,11 @@ class SQLiteR42FeatureRepository:
             payload_hash = compute_sha256_hex(merged)
             now = time.time()
             cursor = conn.execute(
-                f"""
-                UPDATE {self.state_table}
+                self._sql("""
+                UPDATE {state}
                 SET version = ?, status = ?, payload_json = ?, payload_sha256 = ?, updated_at = ?
                 WHERE resource_id = ? AND tenant_id = ? AND version = ?
-                """,
+                """),
                 (
                     new_version,
                     new_status,
@@ -575,8 +598,7 @@ class SQLiteR42FeatureRepository:
                 data={"version": new_version, "status": new_status, "payload_sha256": payload_hash},
             )
             updated = conn.execute(
-                f"SELECT * FROM {self.state_table} WHERE resource_id = ?"
-                + (" FOR UPDATE" if self._database.pool else ""),
+                self._sql("SELECT * FROM {state} WHERE resource_id = ?", lock_row=True),
                 (resource_id,),
             ).fetchone()
             return self._row_to_resource(updated)
@@ -593,8 +615,7 @@ class SQLiteR42FeatureRepository:
         now = time.time()
         with self.transaction(tenant_id, write=True) as conn:
             row = conn.execute(
-                f"SELECT * FROM {self.state_table} WHERE resource_id = ?"
-                + (" FOR UPDATE" if self._database.pool else ""),
+                self._sql("SELECT * FROM {state} WHERE resource_id = ?", lock_row=True),
                 (resource_id,),
             ).fetchone()
             if row is None:
@@ -605,11 +626,11 @@ class SQLiteR42FeatureRepository:
                 raise R42DomainError(410, "RESOURCE_DELETED", "Resource is already soft-deleted.")
 
             cursor = conn.execute(
-                f"""
-                UPDATE {self.state_table}
+                self._sql("""
+                UPDATE {state}
                 SET status = 'deleted', version = version + 1, deleted_at = ?, updated_at = ?
                 WHERE resource_id = ? AND tenant_id = ? AND deleted_at IS NULL
-                """,
+                """),
                 (now, now, resource_id, tenant_id),
             )
             # Immutable ledger: soft delete records 0 units/cost and NEVER refunds prior rows.
@@ -642,13 +663,13 @@ class SQLiteR42FeatureRepository:
     def ledger_summary(self, *, tenant_id: str) -> dict[str, Any]:
         with self.transaction(tenant_id) as conn:
             row = conn.execute(
-                f"""
+                self._sql("""
                 SELECT COUNT(*) AS entry_count,
                        COALESCE(SUM(units), 0) AS total_units,
                        COALESCE(SUM(cost_micro_usd), 0) AS total_cost_micro_usd
-                FROM {self.ledger_table}
+                FROM {ledger}
                 WHERE tenant_id = ?
-                """,
+                """),
                 (tenant_id,),
             ).fetchone()
             return {
@@ -662,7 +683,9 @@ class SQLiteR42FeatureRepository:
     def healthz(self, *, tenant_id: str) -> dict[str, Any]:
         with self.transaction(tenant_id) as conn:
             row = conn.execute(
-                f"SELECT COUNT(*) AS cnt FROM {self.state_table} WHERE tenant_id = ? AND deleted_at IS NULL",
+                self._sql(
+                    "SELECT COUNT(*) AS cnt FROM {state} WHERE tenant_id = ? AND deleted_at IS NULL"
+                ),
                 (tenant_id,),
             ).fetchone()
         return {

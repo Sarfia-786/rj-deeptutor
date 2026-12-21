@@ -39,6 +39,7 @@ def test_all_pull_requests_run_the_required_checks():
     security = (ROOT / "scripts/ci/security.sh").read_text()
     assert 'python scripts/ci/dependency_review.py "$reports"' in security
     assert "uv lock --check" in security
+    assert "bandit --quiet -c pyproject.toml -r deeptutor deeptutor_cli core" in security
     for filename in (
         "tests",
         "modules",

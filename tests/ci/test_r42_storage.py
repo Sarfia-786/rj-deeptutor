@@ -232,3 +232,27 @@ def test_migration_history_rejects_drift_and_unknown_versions(tmp_path):
         writer.execute("INSERT INTO r42_schema VALUES ('future.sql','future')")
     with pytest.raises(RuntimeError, match="unknown R42"):
         repository(path)
+
+
+def test_registry_owns_identifiers_and_values_remain_data(tmp_path, monkeypatch):
+    name = "O'Brien — {state} (unit ?)"
+    repo = repository(tmp_path / "values.sqlite")
+    try:
+        with pytest.raises(AttributeError):
+            repo.state_table = FEATURES["R42-F02"].state
+        with pytest.raises(AttributeError):
+            repo.ledger_table = FEATURES["R42-F02"].ledger
+        row, created = repo.create(**(CREATE | {"payload": {"name": name}}))
+        assert created and repo.get(tenant_id="school", resource_id=row.resource_id).payload == {
+            "name": name
+        }
+        assert repo.ledger_summary(tenant_id="school")["entry_count"] == 1
+    finally:
+        repo.close()
+
+    feature = FEATURES["R42-F01"]
+    for fields in ({"state": 'wrong"table'}, {"ledger": "y" * 64}):
+        monkeypatch.setitem(FEATURES, "R42-F01", feature._replace(**fields))
+        with pytest.raises(ValueError, match="Invalid R42 database identifier"):
+            repository(tmp_path / "invalid.sqlite")
+        assert not (tmp_path / "invalid.sqlite").exists()
