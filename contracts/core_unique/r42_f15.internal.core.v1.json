@@ -1,0 +1,32 @@
+{
+  "contract_id": "internal.core.v1",
+  "owner": "Core-Unique",
+  "feature_id": "R42-F15",
+  "title": "Automated Contract, Load & Regression CI Suite",
+  "primary_prefix": "/api/v2/rj_deeptutor/automated-contract-load-regression-ci-suite",
+  "alias_prefix": "/api/v2/r42/f15/ci-suite",
+  "cloudevent_type": "com.strataiq.r42.automated_contract_load_regression_ci_suite.v1",
+  "tables": {
+    "state": "rj_deeptutor_ci_quality_snapshots_f15",
+    "usage_ledger": "rj_deeptutor_ci_f15_usage_ledger"
+  },
+  "security": {
+    "fail_closed": true,
+    "methods": [
+      "Bearer HS256 JWT",
+      "X-API-Key SHA-256 DB lookup",
+      "dt_token cookie"
+    ],
+    "spoofable_headers_trusted": false
+  },
+  "operations": [
+    "POST /",
+    "GET /",
+    "GET /{id}",
+    "PUT /{id}",
+    "DELETE /{id}",
+    "GET /{id}/stream",
+    "GET /healthz",
+    "GET /ledger"
+  ]
+}
