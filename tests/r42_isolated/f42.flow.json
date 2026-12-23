@@ -1,0 +1,31 @@
+{
+  "create": {
+    "graph_name": "DAG",
+    "edges": [
+      {
+        "src": "A",
+        "dst": "B"
+      },
+      {
+        "src": "B",
+        "dst": "C"
+      },
+      {
+        "src": "A",
+        "dst": "hidden",
+        "weight": 10.0
+      }
+    ],
+    "restricted_nodes": [
+      "hidden"
+    ]
+  },
+  "operation": "query-ppr",
+  "fields": {
+    "seed_nodes": [
+      "A"
+    ]
+  },
+  "check": "ranked_nodes.0.node",
+  "expected": "A"
+}
