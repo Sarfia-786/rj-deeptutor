@@ -1,0 +1,14 @@
+{
+  "create": {
+    "fsm_name": "Hints"
+  },
+  "operation": "next-hint",
+  "fields": {
+    "session_id": "lesson",
+    "problem_prompt": "3+3",
+    "final_answer": "6",
+    "student_attempt": "7"
+  },
+  "check": "stage",
+  "expected": "DIAGNOSE"
+}
