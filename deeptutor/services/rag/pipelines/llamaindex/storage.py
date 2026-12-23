@@ -593,8 +593,8 @@ def _iter_index_embedding_dicts(index: Any):
     storage_context = getattr(index, "storage_context", None)
     vector_stores = getattr(storage_context, "vector_stores", None)
     if isinstance(vector_stores, dict):
-        for namespace, store in vector_stores.items():
-            yield from _yield_store(str(namespace), store)
+        for namespace, vector_store in vector_stores.items():
+            yield from _yield_store(str(namespace), vector_store)
 
 
 def _embedding_dict_from_payload(payload: Any) -> Any:
