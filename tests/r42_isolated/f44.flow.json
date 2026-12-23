@@ -1,0 +1,32 @@
+{
+  "create": {
+    "graph_name": "Walk",
+    "edges": [
+      {
+        "src": "A",
+        "dst": "B"
+      },
+      {
+        "src": "B",
+        "dst": "A"
+      },
+      {
+        "src": "B",
+        "dst": "H",
+        "required_role": "admin"
+      },
+      {
+        "src": "H",
+        "dst": "C"
+      }
+    ]
+  },
+  "operation": "traverse",
+  "fields": {
+    "start_node": "A"
+  },
+  "check": "reachable_nodes",
+  "expected": [
+    "B"
+  ]
+}
