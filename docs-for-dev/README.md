@@ -2,6 +2,8 @@
 
 Before implementing an issue, follow the [mandatory verification guide](VERIFICATION.md) and [PR evidence checklist](../.github/pull_request_template.md).
 
+See [Operating the R42 foundation](R42_FOUNDATION.md) for deployment, migration and rollback instructions.
+
 Start here to install, diagnose, or change DeepTutor. This handbook describes
 the **1.7.0 source tree**; use the documentation from the same tag when working
 on another release. The version authority is
