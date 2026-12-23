@@ -1,0 +1,33 @@
+{
+  "create": {
+    "ontology_name": "Academy",
+    "allowed_entity_types": [
+      "Course",
+      "Skill"
+    ],
+    "allowed_predicates": [
+      "teaches"
+    ],
+    "rules": [
+      {
+        "subject_type": "Course",
+        "predicate": "teaches",
+        "object_type": "Skill"
+      }
+    ]
+  },
+  "operation": "validate-triples",
+  "fields": {
+    "triples": [
+      {
+        "subject": "A",
+        "subject_type": "Skill",
+        "predicate": "teaches",
+        "object_value": "B",
+        "object_type": "Skill"
+      }
+    ]
+  },
+  "check": "quarantined_count",
+  "expected": 1
+}
