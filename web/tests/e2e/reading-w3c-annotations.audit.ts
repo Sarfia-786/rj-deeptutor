@@ -186,23 +186,27 @@ test("a rich text annotation reflows and activates its sidebar entry", async ({
   await expect(page.getByRole("button", { name: "Collapse contents", exact: true })).toBeVisible();
   await expect(page.getByRole("button", { name: "Close panels" })).toBeHidden();
   const article = page.locator("article.r6o-annotatable");
-  const articleBox = await article.boundingBox();
-  const highlightBox = await highlight.boundingBox();
-  if (!articleBox || !highlightBox) {
-    throw new Error("Reader annotation boxes were not measurable");
-  }
-  await article.click({
-    position: {
-      x: Math.max(
-        1,
-        Math.round(highlightBox.x - articleBox.x + highlightBox.width / 2),
-      ),
-      y: Math.max(
-        1,
-        Math.round(highlightBox.y - articleBox.y + highlightBox.height / 2),
-      ),
-    },
+  // Expanding the navigator replaces the highlight layer during reflow.
+  // Read both boxes in one layout pass after the correct span reappears.
+  let position: { x: number; y: number } | undefined;
+  await expect.poll(async () => {
+    const center = await article.evaluate((node) => {
+      const span = node.querySelector('.r6o-annotation[data-annotation="annotation-1"]');
+      const box = span?.getBoundingClientRect();
+      const bounds = node.getBoundingClientRect();
+      if (!box?.width || !box.height || !bounds.width || !bounds.height) return null;
+      return {
+        x: box.left - bounds.left + box.width / 2,
+        y: box.top - bounds.top + box.height / 2,
+      };
+    });
+    position = center ?? undefined;
+    return center;
+  }, { message: "Annotation must be measurable after navigator reflow" }).toMatchObject({
+    x: expect.any(Number), y: expect.any(Number),
   });
+  if (!position) throw new Error("Reader annotation boxes were not measurable");
+  await article.click({ position });
   // Since the v1.6.10 reader rework the highlight click only focuses the
   // annotation inside the reader; the sidebar entry reports its own active
   // state when selected, so activate it directly and assert the ring.

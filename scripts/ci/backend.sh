@@ -9,7 +9,7 @@ source scripts/ci/settings.sh
 (cd packages/chat-engine && npm ci && npm run build)
 export COVERAGE_FILE="$DEEPTUTOR_HOME/.coverage"
 status=0
-python -m coverage run --source=deeptutor,deeptutor_cli -m pytest -q -rsf --tb=short --durations=15 --junitxml="$DEEPTUTOR_HOME/backend.xml" tests deeptutor/learning/tests || status=$?
+python -m coverage run --source=deeptutor,deeptutor_cli,core -m pytest -q -rsf --tb=short --durations=15 --junitxml="$DEEPTUTOR_HOME/backend.xml" tests deeptutor/learning/tests || status=$?
 python scripts/ci/verify.py backend "$DEEPTUTOR_HOME/backend.xml"
 if [[ "$status" != 0 ]]; then exit "$status"; fi
 python -m coverage json -o "$DEEPTUTOR_HOME/coverage.json"

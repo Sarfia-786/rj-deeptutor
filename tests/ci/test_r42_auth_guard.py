@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import time
 
 from fastapi import Depends, FastAPI
@@ -18,7 +19,8 @@ from deeptutor.api.r42_auth_guard import (
     verify_hs256_token,
 )
 
-TEST_SECRET = b"r42-test-validated-secret-key-2026"
+TEST_SECRET = secrets.token_bytes(24).hex().encode()
+REVOKED_KEY = secrets.token_urlsafe(32)
 
 
 def _build_test_app() -> FastAPI:
@@ -81,7 +83,7 @@ def auth_client(monkeypatch: pytest.MonkeyPatch, tmp_path):
     )
     repo.register_key(
         key_id="key-revoked",
-        raw_key="dt_live_revoked_secret_key_0005",
+        raw_key=REVOKED_KEY,
         tenant_id="tenant-alpha",
         actor_id="actor-rev",
         roles=("admin",),
@@ -130,9 +132,7 @@ def test_valid_sqlite_api_key_and_revoked_or_expired_rejection(auth_client) -> N
     )
     assert expired.status_code == 401
 
-    revoked = client.get(
-        "/api/v2/test/viewer", headers={"X-API-Key": "dt_live_revoked_secret_key_0005"}
-    )
+    revoked = client.get("/api/v2/test/viewer", headers={"X-API-Key": REVOKED_KEY})
     assert revoked.status_code == 401
 
 
@@ -148,7 +148,8 @@ def test_bearer_jwt_and_session_cookie_and_tamper_rejection(auth_client) -> None
     assert r_bearer.status_code == 200
     assert r_bearer.json()["auth_method"] == "bearer_jwt"
 
-    r_cookie = client.get("/api/v2/test/viewer", cookies={"dt_token": token})
+    client.cookies.set("dt_token", token)
+    r_cookie = client.get("/api/v2/test/viewer")
     assert r_cookie.status_code == 200
     assert r_cookie.json()["auth_method"] == "session_cookie"
 

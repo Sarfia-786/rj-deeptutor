@@ -1,0 +1,4 @@
+# Only the retired example flag and revoked test credentials in the original stack base.
+c57f7c05a2ccc382a700b6bcd657db329e1272b3:tests/ci/test_r42_auth_guard.py:generic-api-key:134
+c57f7c05a2ccc382a700b6bcd657db329e1272b3:tests/ci/test_r42_auth_guard.py:generic-api-key:84
+c57f7c05a2ccc382a700b6bcd657db329e1272b3:web/app/(workspace)/r42-batch-5/page.tsx:generic-api-key:99
