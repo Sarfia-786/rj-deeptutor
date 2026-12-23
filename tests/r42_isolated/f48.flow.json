@@ -1,0 +1,18 @@
+{
+  "create": {
+    "curriculum_name": "Analysis",
+    "edges": [
+      {
+        "prerequisite": "A",
+        "concept": "B"
+      }
+    ]
+  },
+  "operation": "update-mastery",
+  "fields": {
+    "concept_id": "B",
+    "correct": true
+  },
+  "check": "concept_id",
+  "expected": "B"
+}
