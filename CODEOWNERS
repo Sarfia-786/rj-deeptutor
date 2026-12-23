@@ -1,18 +1,16 @@
 # Verification infrastructure and the checks it invokes need maintainer review.
 /CODEOWNERS @Sarfia-786
 /.github/ @Sarfia-786
-/ci/ @Sarfia-786
-/docs/engineering/ @Sarfia-786
-/AGENTS.md @Sarfia-786
-/CONTRIBUTING.md @Sarfia-786
-/deeptutor/api/r42_auth_guard.py @Sarfia-786
 /scripts/ci/ @Sarfia-786
 /scripts/check_*.py @Sarfia-786
 /tests/test_ci_verification.py @Sarfia-786
-/tests/ci/ @Sarfia-786
 /pyproject.toml @Sarfia-786
 /web/package.json @Sarfia-786
 /web/scripts/ @Sarfia-786
 /web/playwright.config.ts @Sarfia-786
 /web/vitest.config.mts @Sarfia-786
 /docs-for-dev/VERIFICATION.md @Sarfia-786
+/core/ @Sarfia-786
+/db/migrations/ @Sarfia-786
+/deeptutor/api/r42*.py @Sarfia-786
+/.gitleaksignore @Sarfia-786
