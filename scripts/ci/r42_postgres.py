@@ -220,3 +220,18 @@ def run():
 
 if __name__ == "__main__":
     run()
+
+    # Reuse the limited application role after provisioning. Only these tests
+    # target a real PostgreSQL instance, each under its own tenant.
+    import pytest
+
+    for name in ("R42_AUTH_DB_PATH", "DEEPTUTOR_ENV", "R42_ENABLED_FEATURES"):
+        os.environ.pop(name, None)
+    directory = Path("tests/r42_isolated")
+    expected = {p.stem for p in Path("deeptutor/api/r42_domain").glob("f??.py")}
+    cases = sorted(directory.glob("test_f??_domain.py"))
+    if not cases or {p.stem.split("_")[1] for p in cases} != expected:
+        raise SystemExit("Missing PostgreSQL domain suite")
+    raise SystemExit(
+        pytest.main(["--confcutdir", str(directory), "-q", "--tb=short", *map(str, cases)])
+    )
