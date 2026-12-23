@@ -40,3 +40,7 @@ def mount_module_routes(app: FastAPI, loader: RouterLoader) -> None:
         tags=["modules"],
         dependencies=[Depends(require_auth)],
     )
+
+    from deeptutor.api.r42_routes import mount_r42_routes
+
+    mount_r42_routes(app)

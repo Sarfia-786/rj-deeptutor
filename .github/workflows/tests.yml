@@ -23,6 +23,8 @@ env:
   CI_BASE: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || github.sha }}
 
 jobs:
+  r42:
+    uses: ./.github/workflows/rj-deeptutor-verification-gate.yml
   hygiene:
     uses: ./.github/workflows/repository-hygiene.yml
   modules:
@@ -553,7 +555,7 @@ jobs:
   test-summary:
     name: Test Summary
     if: always()
-    needs: [policy, security, lint, hygiene, modules, standalone, python-tests, web-tests, production, integrations, desktop, chat-engine, video-lesson-sandbox, multi-worker-web, import-check, python-tests-windows-baseline]
+    needs: [policy, r42, security, lint, hygiene, modules, standalone, python-tests, web-tests, production, integrations, desktop, chat-engine, video-lesson-sandbox, multi-worker-web, import-check, python-tests-windows-baseline]
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1

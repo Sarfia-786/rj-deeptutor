@@ -33,7 +33,7 @@ def build(output: Path, selected: list[str]) -> list[Path]:
     output.mkdir(parents=True, exist_ok=True)
     files = [
         path
-        for base in ("deeptutor", "deeptutor_cli", "deeptutor_web")
+        for base in ("deeptutor", "deeptutor_cli", "deeptutor_web", "core", "db", "integrations")
         for path in (ROOT / base).rglob("*")
         if path.is_file()
         and "__pycache__" not in path.parts
@@ -74,10 +74,11 @@ requires-python = ">=3.11,<3.15"
 dependencies = {json.dumps(dependencies)}
 [tool.setuptools.packages.find]
 where = ["."]
-include = ["deeptutor*", "deeptutor_cli*", "deeptutor_web*"]
+include = ["deeptutor*", "deeptutor_cli*", "deeptutor_web*", "core", "core.*", "db", "db.*", "integrations", "integrations.*"]
 namespaces = true
 [tool.setuptools.package-data]
 "deeptutor_web" = ["**/*", ".next/**/*"]
+"db" = ["migrations/*.sql"]
 "*" = ["*.json", "*.yaml", "*.yml", "*.md", "*.sh", "*.j2", "*.jinja", "*.ts", "*.tsx", "*.mjs", "*.js", "*.css", "*.html", "*.svg", "*.png", "*.woff2"]
 """
             if name == "core":
