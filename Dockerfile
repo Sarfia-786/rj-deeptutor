@@ -98,8 +98,9 @@ ENV PATH="/root/.cargo/bin:${PATH}"
 COPY requirements/ ./requirements/
 COPY requirements.txt ./
 COPY vendor/LightRAG ./vendor/LightRAG
+COPY scripts/ci/r42-requirements.txt ./scripts/ci/r42-requirements.txt
 RUN pip install ./vendor/LightRAG && \
-    pip install -r requirements.txt
+    pip install -r requirements.txt -r scripts/ci/r42-requirements.txt
 
 # ============================================
 # Stage 3: Production Image
@@ -186,6 +187,10 @@ COPY --from=frontend-builder /app/web/public/ ./web/public/
 # Copy application source code
 COPY deeptutor/ ./deeptutor/
 COPY deeptutor_cli/ ./deeptutor_cli/
+COPY core/ ./core/
+COPY db/__init__.py ./db/
+COPY db/migrations/ ./db/migrations/
+COPY integrations/ ./integrations/
 COPY scripts/ ./scripts/
 COPY pyproject.toml build_metadata.py ./
 COPY vendor/LightRAG ./vendor/LightRAG

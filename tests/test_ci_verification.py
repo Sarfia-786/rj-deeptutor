@@ -39,7 +39,14 @@ def test_all_pull_requests_run_the_required_checks():
     security = (ROOT / "scripts/ci/security.sh").read_text()
     assert 'python scripts/ci/dependency_review.py "$reports"' in security
     assert "uv lock --check" in security
-    for filename in ("tests", "modules", "ci-standalone-verify", "repository-hygiene"):
+    assert "bandit --quiet -c pyproject.toml -r deeptutor deeptutor_cli core" in security
+    for filename in (
+        "tests",
+        "modules",
+        "ci-standalone-verify",
+        "repository-hygiene",
+        "rj-deeptutor-verification-gate",
+    ):
         source = (ROOT / f".github/workflows/{filename}.yml").read_text()
         for ref in re.findall(r"uses: (actions/[^\s]+)", source):
             assert re.fullmatch(r"actions/[a-z-]+@[0-9a-f]{40}", ref)
@@ -219,7 +226,8 @@ def test_protection_requires_the_right_app_and_all_passing_contexts():
     required = rules["required_status_checks"]
     assert required["strict_required_status_checks_policy"]
     contexts = {c["context"] for c in required["required_status_checks"]}
-    assert len(contexts) == 17
+    assert len(contexts) == 18
+    assert "r42 / R42 PostgreSQL integration" in contexts
     for key, job in workflow()["jobs"].items():
         if key not in verify.OPTIONAL and "name" in job and "matrix" not in job["name"]:
             assert job["name"] in contexts

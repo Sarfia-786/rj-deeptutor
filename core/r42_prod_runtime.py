@@ -20,14 +20,14 @@ import hashlib
 import hmac
 import json
 import os
-from pathlib import Path
+import re
 import sqlite3
-import threading
 import time
-from typing import Any
+from typing import Any, LiteralString
 import uuid
 
-MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "db" / "migrations"
+from core.r42_database import Database, database_path
+from core.r42_features import FEATURES
 
 
 class R42DomainError(Exception):
@@ -41,7 +41,9 @@ class R42DomainError(Exception):
 
 
 def canonical_json(data: Any) -> str:
-    return json.dumps(data, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
+    return json.dumps(
+        data, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False
+    )
 
 
 def compute_sha256_hex(data: Any) -> str:
@@ -50,12 +52,12 @@ def compute_sha256_hex(data: Any) -> str:
 
 
 def get_event_signing_secret() -> str:
-    secret = os.getenv("R42_EVENT_SIGNING_SECRET") or os.getenv("R42_AUTH_SECRET")
-    if not secret or len(secret) < 16:
+    secret = os.getenv("R42_EVENT_SIGNING_SECRET", "").strip()
+    if not secret or len(secret.encode()) < 32 or secret == os.getenv("R42_AUTH_SECRET"):
         raise R42DomainError(
-            500,
+            503,
             "SIGNING_SECRET_UNCONFIGURED",
-            "R42_EVENT_SIGNING_SECRET or R42_AUTH_SECRET must be configured (>= 16 chars).",
+            "Set an independent R42_EVENT_SIGNING_SECRET (at least 32 bytes).",
         )
     return secret
 
@@ -67,12 +69,14 @@ def compute_hmac_sha256(payload: str, secret: str | None = None) -> str:
 
 def verify_hmac_sha256(payload: str, signature: str, secret: str | None = None) -> bool:
     expected = compute_hmac_sha256(payload, secret=secret)
-    return hmac.compare_digest(expected, signature)
+    return signature.isascii() and hmac.compare_digest(expected, signature)
 
 
 def validate_dag_kahn(nodes: list[str], edges: list[tuple[str, str]]) -> list[str]:
     """Validate a directed graph is acyclic via Kahn's algorithm; return topological order."""
     node_set = set(nodes)
+    if len(nodes) != len(node_set):
+        raise R42DomainError(400, "DUPLICATE_NODE", "Node IDs must be unique")
     indegree: dict[str, int] = {n: 0 for n in node_set}
     adj: dict[str, list[str]] = {n: [] for n in node_set}
     for src, dst in edges:
@@ -134,80 +138,82 @@ def build_cloudevent_v1(
     return event, signature
 
 
-class PerTenantCircuitBreaker:
-    """Sliding-window per-tenant circuit breaker (default: 5 failures in 30s)."""
+class _Window:
+    """Use the same database across workers. Serialize admission and window pruning."""
 
-    def __init__(self, failure_threshold: int = 5, window_seconds: float = 30.0) -> None:
+    def __init__(self, db: Database, kind: str, limit: int, seconds: float):
+        if seconds <= 0 or limit <= 0:
+            raise ValueError("Window and limit must be positive")
+        self.db, self.kind, self.limit, self.window_seconds = db, kind, limit, seconds
+
+    def _count(self, tenant_id, *, append=False, clear=False):
+        with self.db.transaction(tenant_id, write=True) as conn:
+            now = time.time()
+            key = self.db.feature_id, tenant_id, self.kind
+            conn.execute(
+                "DELETE FROM r42_guard_windows WHERE feature_id=? AND tenant_id=? AND kind=? AND observed_at <= ?",
+                (*key, now - self.window_seconds),
+            )
+            if clear:
+                conn.execute(
+                    "DELETE FROM r42_guard_windows WHERE feature_id=? AND tenant_id=? AND kind=?",
+                    key,
+                )
+                return 0
+            count = conn.execute(
+                "SELECT COUNT(*) AS n FROM r42_guard_windows WHERE feature_id=? AND tenant_id=? AND kind=?",
+                key,
+            ).fetchone()["n"]
+            if append:
+                if count >= self.limit and self.kind == "rate":
+                    raise R42DomainError(429, "RATE_LIMITED", "Request window exhausted")
+                conn.execute("INSERT INTO r42_guard_windows VALUES (?,?,?,?)", (*key, now))
+                count += 1
+            return count
+
+
+class PerTenantCircuitBreaker(_Window):
+    def __init__(
+        self,
+        failure_threshold: int = 5,
+        window_seconds: float = 30.0,
+        *,
+        db: Database | None = None,
+    ):
+        super().__init__(
+            db or Database("circuit", None), "failure", failure_threshold, window_seconds
+        )
         self.failure_threshold = failure_threshold
-        self.window_seconds = window_seconds
-        self._lock = threading.RLock()
-        self._failures: dict[str, deque[float]] = {}
-
-    def _prune(self, tenant_id: str, now: float) -> deque[float]:
-        dq = self._failures.setdefault(tenant_id, deque())
-        cutoff = now - self.window_seconds
-        while dq and dq[0] < cutoff:
-            dq.popleft()
-        return dq
 
     def check(self, tenant_id: str) -> None:
-        now = time.monotonic()
-        with self._lock:
-            dq = self._prune(tenant_id, now)
-            if len(dq) >= self.failure_threshold:
-                raise R42DomainError(
-                    503,
-                    "CIRCUIT_OPEN",
-                    f"Circuit breaker open for tenant '{tenant_id}' after {len(dq)} failures.",
-                )
+        if self._count(tenant_id) >= self.limit:
+            raise R42DomainError(503, "CIRCUIT_OPEN", "Service temporarily unavailable")
 
     def record_failure(self, tenant_id: str) -> int:
-        now = time.monotonic()
-        with self._lock:
-            dq = self._prune(tenant_id, now)
-            dq.append(now)
-            return len(dq)
+        return self._count(tenant_id, append=True)
 
     def record_success(self, tenant_id: str) -> None:
-        with self._lock:
-            self._failures.pop(tenant_id, None)
+        self._count(tenant_id, clear=True)
 
     def state(self, tenant_id: str) -> dict[str, Any]:
-        now = time.monotonic()
-        with self._lock:
-            dq = self._prune(tenant_id, now)
-            return {
-                "open": len(dq) >= self.failure_threshold,
-                "recent_failures": len(dq),
-                "threshold": self.failure_threshold,
-                "window_seconds": self.window_seconds,
-            }
+        n = self._count(tenant_id)
+        return {
+            "open": n >= self.limit,
+            "recent_failures": n,
+            "threshold": self.limit,
+            "window_seconds": self.window_seconds,
+        }
 
 
-class PerTenantRateLimiter:
-    """Sliding-window per-tenant rate limiter."""
-
-    def __init__(self, max_requests: int = 120, window_seconds: float = 60.0) -> None:
+class PerTenantRateLimiter(_Window):
+    def __init__(
+        self, max_requests: int = 120, window_seconds: float = 60.0, *, db: Database | None = None
+    ):
+        super().__init__(db or Database("rate", None), "rate", max_requests, window_seconds)
         self.max_requests = max_requests
-        self.window_seconds = window_seconds
-        self._lock = threading.RLock()
-        self._hits: dict[str, deque[float]] = {}
 
     def consume(self, tenant_id: str) -> int:
-        now = time.monotonic()
-        with self._lock:
-            dq = self._hits.setdefault(tenant_id, deque())
-            cutoff = now - self.window_seconds
-            while dq and dq[0] < cutoff:
-                dq.popleft()
-            if len(dq) >= self.max_requests:
-                raise R42DomainError(
-                    429,
-                    "RATE_LIMITED",
-                    f"Rate limit exceeded for tenant '{tenant_id}' ({self.max_requests}/{int(self.window_seconds)}s).",
-                )
-            dq.append(now)
-            return self.max_requests - len(dq)
+        return self.limit - self._count(tenant_id, append=True)
 
 
 @dataclass(frozen=True)
@@ -224,7 +230,7 @@ class StoredResource:
 
 
 class SQLiteR42FeatureRepository:
-    """SQLite-backed production repository for an R42 feature."""
+    """Transactional repository for one registered R42 feature on SQLite or PostgreSQL."""
 
     def __init__(
         self,
@@ -239,20 +245,67 @@ class SQLiteR42FeatureRepository:
         cb_threshold: int = 5,
     ) -> None:
         self.feature_id = feature_id
-        self.state_table = state_table
-        self.ledger_table = ledger_table
         self.event_type = event_type
         self.source_uri = source_uri
-        self.db_path = db_path or os.getenv("R42_PROD_DB_PATH", ":memory:")
-        self._lock = threading.RLock()
-        self._conn = sqlite3.connect(self.db_path, check_same_thread=False)
-        self._conn.row_factory = sqlite3.Row
-        self.circuit_breaker = PerTenantCircuitBreaker(failure_threshold=cb_threshold)
-        self.rate_limiter = PerTenantRateLimiter(max_requests=rate_limit_max)
+        feature = FEATURES.get(feature_id)
+        if not feature or (feature.state, feature.ledger) != (state_table, ledger_table):
+            raise ValueError("Unregistered state or usage table for R42 feature")
+        if any(
+            not re.fullmatch(r"[a-z][a-z0-9_]{0,62}", name)
+            for name in (feature.state, feature.ledger)
+        ):
+            raise ValueError("Invalid R42 database identifier")
+        self._feature = feature
+        self._database = Database(feature_id, db_path)
+        self._path = (
+            database_path("R42_PROD_DB_PATH", db_path)
+            if self._database.sqlite is not None
+            else None
+        )
+        self._lock = self._database.lock
+        self.circuit_breaker = PerTenantCircuitBreaker(
+            failure_threshold=cb_threshold, db=self._database
+        )
+        self.rate_limiter = PerTenantRateLimiter(max_requests=rate_limit_max, db=self._database)
+
+    @property
+    def state_table(self) -> str:
+        return self._feature.state
+
+    @property
+    def ledger_table(self) -> str:
+        return self._feature.ledger
+
+    def _sql(self, statement: LiteralString, *, lock_row: bool = False) -> str:
+        """Bind only quoted, immutable identifiers. All data stays in driver parameters."""
+        query = statement.format(
+            state=f'"{self._feature.state}"', ledger=f'"{self._feature.ledger}"'
+        )
+        if lock_row and self._database.pool is not None:
+            return query + " FOR UPDATE"
+        return query
+
+    @property
+    def db_path(self) -> str:
+        if self._database.sqlite is None:
+            raise RuntimeError("No SQLite file exists for PostgreSQL storage")
+        return self._path
+
+    @property
+    def _conn(self):
+        # Legacy SQLite-only adapters use auxiliary tables. A production adapter
+        # must request a tenant transaction rather than borrowing this handle.
+        if self._database.sqlite is None:
+            raise RuntimeError("Use a tenant transaction for PostgreSQL")
+        return self._database.sqlite
+
+    def close(self) -> None:
         with self._lock:
-            for sql_file in sorted(MIGRATIONS_DIR.glob("*.sql")):
-                self._conn.executescript(sql_file.read_text(encoding="utf-8"))
-            self._conn.commit()
+            if self._database.sqlite is not None:
+                self._database.sqlite.close()
+
+    def transaction(self, tenant_id: str, *, write: bool = False):
+        return self._database.transaction(tenant_id, write=write)
 
     def _row_to_resource(self, row: sqlite3.Row) -> StoredResource:
         return StoredResource(
@@ -269,6 +322,7 @@ class SQLiteR42FeatureRepository:
 
     def _emit_outbox_locked(
         self,
+        conn,
         *,
         tenant_id: str,
         resource_id: str,
@@ -282,7 +336,7 @@ class SQLiteR42FeatureRepository:
             tenant_id=tenant_id,
             data={"action": action, "resource_id": resource_id, **data},
         )
-        self._conn.execute(
+        conn.execute(
             """
             INSERT INTO r42_outbox_events (
                 event_id, feature_id, tenant_id, resource_id, event_type,
@@ -303,6 +357,7 @@ class SQLiteR42FeatureRepository:
 
     def _append_ledger_locked(
         self,
+        conn,
         *,
         tenant_id: str,
         actor_id: str,
@@ -315,13 +370,13 @@ class SQLiteR42FeatureRepository:
             raise R42DomainError(
                 400, "NEGATIVE_LEDGER_ENTRY", "Usage ledger is immutable and non-negative."
             )
-        self._conn.execute(
-            f"""
-            INSERT INTO {self.ledger_table} (
+        conn.execute(
+            self._sql("""
+            INSERT INTO {ledger} (
                 ledger_id, tenant_id, actor_id, resource_id, operation,
                 units, cost_micro_usd, created_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-            """,
+            """),
             (
                 f"ldg_{uuid.uuid4().hex}",
                 tenant_id,
@@ -347,11 +402,15 @@ class SQLiteR42FeatureRepository:
     ) -> tuple[StoredResource, bool]:
         self.circuit_breaker.check(tenant_id)
         self.rate_limiter.consume(tenant_id)
+        if not idempotency_key.strip() or len(idempotency_key) > 255:
+            raise R42DomainError(
+                400, "INVALID_KEY", "Idempotency-Key must contain 1–255 characters"
+            )
         payload_hash = compute_sha256_hex(payload)
         now = time.time()
 
-        with self._lock:
-            existing_idem = self._conn.execute(
+        with self.transaction(tenant_id, write=True) as conn:
+            existing_idem = conn.execute(
                 """
                 SELECT payload_sha256, resource_id
                 FROM r42_idempotency_keys
@@ -366,24 +425,28 @@ class SQLiteR42FeatureRepository:
                         "IDEMPOTENCY_CONFLICT",
                         "Idempotency-Key already used with a different request payload.",
                     )
-                row = self._conn.execute(
-                    f"SELECT * FROM {self.state_table} WHERE resource_id = ?",
+                row = conn.execute(
+                    self._sql("SELECT * FROM {state} WHERE resource_id = ?"),
                     (str(existing_idem["resource_id"]),),
                 ).fetchone()
                 if row is None or row["deleted_at"] is not None:
                     raise R42DomainError(
                         410, "RESOURCE_DELETED", "Previously created resource was soft-deleted."
                     )
+                if row["actor_id"] != actor_id or row["tenant_id"] != tenant_id:
+                    raise R42DomainError(
+                        409, "IDEMPOTENCY_CONFLICT", "Key belongs to a different principal"
+                    )
                 return self._row_to_resource(row), False
 
             resource_id = f"{self.feature_id.lower().replace('-', '_')}_{uuid.uuid4().hex[:12]}"
-            self._conn.execute(
-                f"""
-                INSERT INTO {self.state_table} (
+            conn.execute(
+                self._sql("""
+                INSERT INTO {state} (
                     resource_id, tenant_id, actor_id, version, status,
                     payload_json, payload_sha256, deleted_at, created_at, updated_at
                 ) VALUES (?, ?, ?, 1, ?, ?, ?, NULL, ?, ?)
-                """,
+                """),
                 (
                     resource_id,
                     tenant_id,
@@ -395,7 +458,7 @@ class SQLiteR42FeatureRepository:
                     now,
                 ),
             )
-            self._conn.execute(
+            conn.execute(
                 """
                 INSERT INTO r42_idempotency_keys (
                     feature_id, tenant_id, idempotency_key, payload_sha256, resource_id, created_at
@@ -404,6 +467,7 @@ class SQLiteR42FeatureRepository:
                 (self.feature_id, tenant_id, idempotency_key, payload_hash, resource_id, now),
             )
             self._append_ledger_locked(
+                conn,
                 tenant_id=tenant_id,
                 actor_id=actor_id,
                 resource_id=resource_id,
@@ -412,25 +476,24 @@ class SQLiteR42FeatureRepository:
                 cost_micro_usd=cost_micro_usd,
             )
             self._emit_outbox_locked(
+                conn,
                 tenant_id=tenant_id,
                 resource_id=resource_id,
                 action="created",
                 data={"version": 1, "status": status, "payload_sha256": payload_hash},
             )
-            self._conn.commit()
-            row = self._conn.execute(
-                f"SELECT * FROM {self.state_table} WHERE resource_id = ?",
+            row = conn.execute(
+                self._sql("SELECT * FROM {state} WHERE resource_id = ?", lock_row=True),
                 (resource_id,),
             ).fetchone()
-            self.circuit_breaker.record_success(tenant_id)
             return self._row_to_resource(row), True
 
     def get(self, *, tenant_id: str, resource_id: str) -> StoredResource:
         self.circuit_breaker.check(tenant_id)
         self.rate_limiter.consume(tenant_id)
-        with self._lock:
-            row = self._conn.execute(
-                f"SELECT * FROM {self.state_table} WHERE resource_id = ?",
+        with self.transaction(tenant_id) as conn:
+            row = conn.execute(
+                self._sql("SELECT * FROM {state} WHERE resource_id = ?"),
                 (resource_id,),
             ).fetchone()
             if row is None:
@@ -446,13 +509,13 @@ class SQLiteR42FeatureRepository:
     def list_active(self, *, tenant_id: str) -> list[StoredResource]:
         self.circuit_breaker.check(tenant_id)
         self.rate_limiter.consume(tenant_id)
-        with self._lock:
-            rows = self._conn.execute(
-                f"""
-                SELECT * FROM {self.state_table}
+        with self.transaction(tenant_id) as conn:
+            rows = conn.execute(
+                self._sql("""
+                SELECT * FROM {state}
                 WHERE tenant_id = ? AND deleted_at IS NULL
                 ORDER BY created_at DESC
-                """,
+                """),
                 (tenant_id,),
             ).fetchall()
             return [self._row_to_resource(r) for r in rows]
@@ -471,9 +534,9 @@ class SQLiteR42FeatureRepository:
     ) -> StoredResource:
         self.circuit_breaker.check(tenant_id)
         self.rate_limiter.consume(tenant_id)
-        with self._lock:
-            row = self._conn.execute(
-                f"SELECT * FROM {self.state_table} WHERE resource_id = ?",
+        with self.transaction(tenant_id, write=True) as conn:
+            row = conn.execute(
+                self._sql("SELECT * FROM {state} WHERE resource_id = ?", lock_row=True),
                 (resource_id,),
             ).fetchone()
             if row is None:
@@ -499,12 +562,12 @@ class SQLiteR42FeatureRepository:
             new_version = current_version + 1
             payload_hash = compute_sha256_hex(merged)
             now = time.time()
-            self._conn.execute(
-                f"""
-                UPDATE {self.state_table}
+            cursor = conn.execute(
+                self._sql("""
+                UPDATE {state}
                 SET version = ?, status = ?, payload_json = ?, payload_sha256 = ?, updated_at = ?
                 WHERE resource_id = ? AND tenant_id = ? AND version = ?
-                """,
+                """),
                 (
                     new_version,
                     new_status,
@@ -516,7 +579,10 @@ class SQLiteR42FeatureRepository:
                     expected_version,
                 ),
             )
+            if cursor.rowcount != 1:
+                raise R42DomainError(409, "VERSION_CONFLICT", "Resource changed during write")
             self._append_ledger_locked(
+                conn,
                 tenant_id=tenant_id,
                 actor_id=actor_id,
                 resource_id=resource_id,
@@ -525,14 +591,14 @@ class SQLiteR42FeatureRepository:
                 cost_micro_usd=cost_micro_usd,
             )
             self._emit_outbox_locked(
+                conn,
                 tenant_id=tenant_id,
                 resource_id=resource_id,
                 action="updated",
                 data={"version": new_version, "status": new_status, "payload_sha256": payload_hash},
             )
-            self._conn.commit()
-            updated = self._conn.execute(
-                f"SELECT * FROM {self.state_table} WHERE resource_id = ?",
+            updated = conn.execute(
+                self._sql("SELECT * FROM {state} WHERE resource_id = ?", lock_row=True),
                 (resource_id,),
             ).fetchone()
             return self._row_to_resource(updated)
@@ -547,9 +613,9 @@ class SQLiteR42FeatureRepository:
         self.circuit_breaker.check(tenant_id)
         self.rate_limiter.consume(tenant_id)
         now = time.time()
-        with self._lock:
-            row = self._conn.execute(
-                f"SELECT * FROM {self.state_table} WHERE resource_id = ?",
+        with self.transaction(tenant_id, write=True) as conn:
+            row = conn.execute(
+                self._sql("SELECT * FROM {state} WHERE resource_id = ?", lock_row=True),
                 (resource_id,),
             ).fetchone()
             if row is None:
@@ -559,16 +625,19 @@ class SQLiteR42FeatureRepository:
             if row["deleted_at"] is not None:
                 raise R42DomainError(410, "RESOURCE_DELETED", "Resource is already soft-deleted.")
 
-            self._conn.execute(
-                f"""
-                UPDATE {self.state_table}
-                SET status = 'deleted', deleted_at = ?, updated_at = ?
-                WHERE resource_id = ? AND tenant_id = ?
-                """,
+            cursor = conn.execute(
+                self._sql("""
+                UPDATE {state}
+                SET status = 'deleted', version = version + 1, deleted_at = ?, updated_at = ?
+                WHERE resource_id = ? AND tenant_id = ? AND deleted_at IS NULL
+                """),
                 (now, now, resource_id, tenant_id),
             )
             # Immutable ledger: soft delete records 0 units/cost and NEVER refunds prior rows.
+            if cursor.rowcount != 1:
+                raise R42DomainError(409, "VERSION_CONFLICT", "Resource changed during write")
             self._append_ledger_locked(
+                conn,
                 tenant_id=tenant_id,
                 actor_id=actor_id,
                 resource_id=resource_id,
@@ -577,12 +646,12 @@ class SQLiteR42FeatureRepository:
                 cost_micro_usd=0,
             )
             self._emit_outbox_locked(
+                conn,
                 tenant_id=tenant_id,
                 resource_id=resource_id,
                 action="deleted",
                 data={"deleted_at": now, "ledger_refunded": False},
             )
-            self._conn.commit()
             return {
                 "resource_id": resource_id,
                 "tenant_id": tenant_id,
@@ -592,15 +661,15 @@ class SQLiteR42FeatureRepository:
             }
 
     def ledger_summary(self, *, tenant_id: str) -> dict[str, Any]:
-        with self._lock:
-            row = self._conn.execute(
-                f"""
+        with self.transaction(tenant_id) as conn:
+            row = conn.execute(
+                self._sql("""
                 SELECT COUNT(*) AS entry_count,
                        COALESCE(SUM(units), 0) AS total_units,
                        COALESCE(SUM(cost_micro_usd), 0) AS total_cost_micro_usd
-                FROM {self.ledger_table}
+                FROM {ledger}
                 WHERE tenant_id = ?
-                """,
+                """),
                 (tenant_id,),
             ).fetchone()
             return {
@@ -612,9 +681,11 @@ class SQLiteR42FeatureRepository:
             }
 
     def healthz(self, *, tenant_id: str) -> dict[str, Any]:
-        with self._lock:
-            row = self._conn.execute(
-                f"SELECT COUNT(*) AS cnt FROM {self.state_table} WHERE tenant_id = ? AND deleted_at IS NULL",
+        with self.transaction(tenant_id) as conn:
+            row = conn.execute(
+                self._sql(
+                    "SELECT COUNT(*) AS cnt FROM {state} WHERE tenant_id = ? AND deleted_at IS NULL"
+                ),
                 (tenant_id,),
             ).fetchone()
         return {
@@ -628,8 +699,8 @@ class SQLiteR42FeatureRepository:
     def stream_events(self, *, tenant_id: str, resource_id: str) -> Iterator[str]:
         # Validate ownership/existence before opening SSE stream
         self.get(tenant_id=tenant_id, resource_id=resource_id)
-        with self._lock:
-            rows = self._conn.execute(
+        with self.transaction(tenant_id) as conn:
+            rows = conn.execute(
                 """
                 SELECT event_id, event_type, cloudevent_json, signature_hmac
                 FROM r42_outbox_events
@@ -641,6 +712,8 @@ class SQLiteR42FeatureRepository:
 
         def _gen() -> Iterator[str]:
             for r in rows:
+                if not verify_hmac_sha256(str(r["cloudevent_json"]), str(r["signature_hmac"])):
+                    raise R42DomainError(500, "EVENT_INTEGRITY", "Invalid event signature")
                 frame = {
                     "event": json.loads(str(r["cloudevent_json"])),
                     "signature_hmac": str(r["signature_hmac"]),

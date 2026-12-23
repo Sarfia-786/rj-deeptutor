@@ -170,9 +170,9 @@ def _extract_element_content(element: dict) -> list[str]:
                 parts.append(text_content)
         elif isinstance(text, str):
             parts.append(text)
-        for item in element.get("fields", []):
-            if isinstance(item, dict):
-                field_text = item.get("text", {})
+        for field in element.get("fields", []):
+            if isinstance(field, dict):
+                field_text = field.get("text", {})
                 if isinstance(field_text, dict):
                     c = field_text.get("content", "")
                     if c:
