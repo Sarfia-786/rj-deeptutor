@@ -109,6 +109,7 @@ def mount_r42_routes(app: FastAPI) -> None:
         http.routes = []
         methods = set()
         actions = set()
+        views = set()
         for route in router.routes:
             if not isinstance(route, (APIRoute, APIWebSocketRoute)) or not any(
                 route.path == base or route.path.startswith(base + "/")
@@ -123,6 +124,10 @@ def mount_r42_routes(app: FastAPI) -> None:
             http.routes.append(route)
             if route.path == feature.path:
                 methods.update(route.methods)
+            elif "GET" in route.methods and route.path.startswith(feature.path + "/{resource_id}/"):
+                view = route.path.split("/")[-1]
+                if view != "stream" and re.fullmatch(r"[a-z][a-z0-9-]*", view):
+                    views.add(view)
             elif "POST" in route.methods:
                 # Expose only installed, single-resource JSON actions. Webhooks
                 # and nested routes require their own transport or review UI.
@@ -141,6 +146,11 @@ def mount_r42_routes(app: FastAPI) -> None:
                 "path": feature.path,
                 "batch": (int(key[-2:]) - 1) // 5 + 1,
                 "actions": sorted(actions),
+                **(
+                    {"forms": True, "views": sorted(views)}
+                    if getattr(module, "TYPED_FORMS", False)
+                    else {}
+                ),
             }
         )
 
