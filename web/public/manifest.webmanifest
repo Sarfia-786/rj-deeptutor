@@ -1,18 +1,18 @@
 {
-  "name": "DeepTutor R42 Workspace",
-  "short_name": "DeepTutor",
+  "name": "RJ DeepTutor R42 Workspace",
+  "short_name": "RJ DeepTutor",
   "start_url": "/",
   "display": "standalone",
   "background_color": "#0f172a",
   "theme_color": "#2563eb",
   "icons": [
     {
-      "src": "/icon-192.png",
-      "sizes": "192x192",
+      "src": "/apple-touch-icon.png",
+      "sizes": "180x180",
       "type": "image/png"
     },
     {
-      "src": "/icon-512.png",
+      "src": "/logo.png",
       "sizes": "512x512",
       "type": "image/png"
     }

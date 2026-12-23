@@ -38,6 +38,8 @@ GUARDED = (
     "web/vitest.config.",
     "web/playwright.config.",
     ".gitleaks",
+    "ci/",
+    "tests/ci/",
     ".coveragerc",
     "pytest.ini",
     "conftest.py",
@@ -263,6 +265,7 @@ def main():
                 (
                     "deeptutor/",
                     "deeptutor_cli/",
+                    "core/",
                     "web/app/",
                     "web/features/",
                     "web/components/",

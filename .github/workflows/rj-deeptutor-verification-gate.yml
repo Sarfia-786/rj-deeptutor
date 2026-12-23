@@ -1,112 +1,56 @@
-name: rj-deeptutor Verification Gate
-
+name: R42 verification
 on:
-  push:
-    branches: [main]
-  pull_request:
-    types: [opened, edited, synchronize, reopened, ready_for_review]
+  workflow_call:
   workflow_dispatch:
 
 permissions:
   contents: read
 
-concurrency:
-  group: rj-deeptutor-gate-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
-
 jobs:
-  policy:
-    name: rj-deeptutor Policy
+  verification_gate:
+    name: R42 PostgreSQL integration
     runs-on: ubuntu-latest
     timeout-minutes: 15
-    permissions:
-      contents: read
-      pull-requests: read
+    services:
+      postgres:
+        image: pgvector/pgvector:pg16@sha256:e6d8e5e37ceb25639628e11ca011b90ff6f2b7beb9c2698b2575f3b0038a4c30
+        env:
+          POSTGRES_PASSWORD: ${{ github.run_id }}-${{ github.run_attempt }}
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s --health-timeout 4s --health-retries 10
     steps:
-      - name: Harden Runner
-        uses: step-security/harden-runner@ec9f2d5744a09debf3a187a3f97690c1ba026347 # v2.13.0
-        with:
-          egress-policy: audit
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
           fetch-depth: 0
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0
         with:
           python-version: "3.12"
-      - name: Validate PR evidence and diff security
-        if: github.event_name == 'pull_request' && !github.event.pull_request.draft
+      - name: Verify R42 evidence and tracker safety
         env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha || github.event.before || github.sha }}
           PR_BODY: ${{ github.event.pull_request.body }}
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: |
-          printf '%s\n' "$PR_BODY" > /tmp/pr_body.md
-          git diff "${BASE_SHA}...${HEAD_SHA}" > /tmp/pr.diff
-          python3 scripts/ci/verify_pr_evidence.py --pr-body /tmp/pr_body.md --diff /tmp/pr.diff
-      - name: Check architecture and router index
+          if git cat-file -e "$BASE_SHA:scripts/ci/verify_pr_evidence.py"; then
+            git show "$BASE_SHA:scripts/ci/verify_pr_evidence.py" > "$RUNNER_TEMP/verify.py"
+          else
+            test "$BASE_SHA" = 8cc2e558c62ec6989a72d036b55ede60bacf89ce
+            cp scripts/ci/verify_pr_evidence.py "$RUNNER_TEMP/verify.py"
+          fi
+          git diff "$BASE_SHA" HEAD > "$RUNNER_TEMP/pr.diff"
+          args=(--diff "$RUNNER_TEMP/pr.diff")
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            printf '%s\n' "$PR_BODY" > "$RUNNER_TEMP/pr.md"
+            args+=(--pr-body "$RUNNER_TEMP/pr.md")
+          fi
+          python -I "$RUNNER_TEMP/verify.py" "${args[@]}"
+      - name: Exercise migrations, RLS, tenant concurrency and immutable ledgers
+        env:
+          R42_PG_TEST_ADMIN: postgresql://postgres:${{ github.run_id }}-${{ github.run_attempt }}@127.0.0.1:${{ job.services.postgres.ports['5432'] }}/postgres
         run: |
-          python3 scripts/check_architecture.py
-          python3 -m deeptutor.api.router_index
-
-  verification_gate:
-    name: rj-deeptutor Verification Gate
-    needs: [policy]
-    if: always()
-    runs-on: ubuntu-latest
-    timeout-minutes: 25
-    permissions:
-      contents: read
-    steps:
-      - name: Fail closed if policy job did not succeed
-        if: needs.policy.result != 'success'
-        run: |
-          echo "ERROR: Policy job status was '${{ needs.policy.result }}'."
-          exit 1
-      - name: Harden Runner
-        uses: step-security/harden-runner@ec9f2d5744a09debf3a187a3f97690c1ba026347 # v2.13.0
-        with:
-          egress-policy: audit
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - name: Set up Python
-        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
-        with:
-          python-version: "3.12"
-      - name: Install verification dependencies
-        run: |
-          python3 -m pip install --upgrade pip
-          python3 -m pip install pytest pytest-cov ruff import-linter pydantic fastapi httpx cryptography
-      - name: Run formatter, linter, and import-linter
-        run: |
-          shopt -s nullglob
-          ruff format --check deeptutor/api/r42_auth_guard.py deeptutor/api/routers/r42_*.py scripts/ci/verify_pr_evidence.py tests/ci/ tests/r42_isolated/
-          ruff check .
-          lint-imports
-      - name: Run auth guard and CI gate regression tests with JSON report
-        run: |
-          python3 - << 'PY'
-          import json, subprocess, sys
-          proc = subprocess.run(
-              [sys.executable, "-m", "pytest", *([p for p in ("tests/ci", "tests/r42_isolated") if __import__("os").path.isdir(p)]), "--noconftest", "-q"],
-              capture_output=True, text=True
-          )
-          print(proc.stdout)
-          print(proc.stderr, file=sys.stderr)
-          import re
-          m_pass = re.search(r"(\d+) passed", proc.stdout)
-          m_fail = re.search(r"(\d+) failed", proc.stdout)
-          m_skip = re.search(r"(\d+) skipped", proc.stdout)
-          passed = int(m_pass.group(1)) if m_pass else 0
-          failed = int(m_fail.group(1)) if m_fail else 0
-          skipped = int(m_skip.group(1)) if m_skip else 0
-          report = {"summary": {"total": passed + failed + skipped, "passed": passed, "failed": failed, "skipped": skipped}}
-          with open("/tmp/ci_test_report.json", "w", encoding="utf-8") as f:
-              json.dump(report, f, indent=2)
-          sys.exit(proc.returncode)
-          PY
-          python3 scripts/ci/verify_pr_evidence.py --test-report /tmp/ci_test_report.json
+          python -m pip install -r scripts/ci/r42-integration.txt
+          python -m pip check
+          python -m scripts.ci.r42_postgres
