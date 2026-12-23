@@ -1,0 +1,31 @@
+{
+  "create": {
+    "resolver_name": "ABC",
+    "seed_entities": [
+      {
+        "canonical_name": "Alpha",
+        "entity_type": "person",
+        "embedding": [
+          1.0,
+          0.0
+        ]
+      }
+    ]
+  },
+  "operation": "resolve-delta",
+  "fields": {
+    "incoming_entities": [
+      {
+        "name": "A",
+        "entity_type": "person",
+        "source_id": "doc",
+        "embedding": [
+          0.98,
+          0.02
+        ]
+      }
+    ]
+  },
+  "check": "merged_count",
+  "expected": 1
+}
