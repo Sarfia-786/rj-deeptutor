@@ -101,6 +101,10 @@
           {
             "context": "standalone / verify",
             "integration_id": 15368
+          },
+          {
+            "context": "r42 / R42 PostgreSQL integration",
+            "integration_id": 15368
           }
         ]
       }

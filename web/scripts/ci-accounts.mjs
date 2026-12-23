@@ -233,6 +233,22 @@ try {
   })
   const errors = []
   ctx.on('weberror', event => errors.push(event.error().name))
+  phase = 'verify installed R42 workspace catalog and navigation'
+  await api(null, 'GET', 'v2/r42/catalog', undefined, 401)
+  const catalog = await get(student, 'v2/r42/catalog')
+  assert.deepEqual(catalog.features, [])
+  assert.equal(catalog.tenant, 'personal:' + student.uid)
+  const workspace = await ctx.newPage()
+  await workspace.goto('/r42-batch-1', { waitUntil: 'domcontentloaded' })
+  for (let i = 1; i <= 16; i++) {
+    const nav = workspace.getByRole('navigation', { name: 'R42', exact: true })
+    if (i > 1) await nav.getByRole('link', { name: String(i), exact: true }).click()
+    await workspace.getByRole('heading', { name: 'R42 · Workspace ' + i, exact: true }).waitFor()
+    await workspace.getByText('No features enabled in this workspace.', {exact:true}).waitFor()
+    assert.equal(await nav.locator('[aria-current="page"]').innerText(), String(i))
+    assert.equal(await workspace.locator('input[type="password"]').count(), 0)
+  }
+  await workspace.close()
   await checkout(await ctx.newPage())
   phase = 'verify accounts and licenses'
   await accounts()

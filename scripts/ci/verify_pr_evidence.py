@@ -9,7 +9,7 @@ from pathlib import Path
 import re
 import sys
 
-MASTER_TRACKER_ISSUES = {"28", "29", "32"}
+MASTER_TRACKER_ISSUES = {"4", "28", "29", "32", "116", "117"}
 
 REQUIRED_PR_SECTIONS = (
     "## Issue and scope",
@@ -129,6 +129,11 @@ def validate_test_report(report_path: Path) -> list[str]:
     skipped = int(summary.get("skipped", summary.get("numPendingTests", 0)))
     errored = int(summary.get("error", summary.get("errors", 0)))
 
+    if (
+        min(total, passed, failed, skipped, errored) < 0
+        or total != passed + failed + skipped + errored
+    ):
+        errors.append("Inconsistent test counts.")
     if total <= 0 or passed <= 0:
         errors.append(
             f"Test report must contain >=1 executed passing test (total={total}, passed={passed})."
