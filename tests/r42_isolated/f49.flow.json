@@ -1,0 +1,30 @@
+{
+  "create": {
+    "graph_name": "Diamond",
+    "edges": [
+      {
+        "prerequisite": "A",
+        "concept": "B"
+      },
+      {
+        "prerequisite": "A",
+        "concept": "C"
+      },
+      {
+        "prerequisite": "B",
+        "concept": "D"
+      },
+      {
+        "prerequisite": "C",
+        "concept": "D"
+      }
+    ]
+  },
+  "operation": "record-attempt",
+  "fields": {
+    "concept": "D",
+    "correct": false
+  },
+  "check": "strikes",
+  "expected": 1
+}
