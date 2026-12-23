@@ -1,0 +1,13 @@
+{
+  "create": {
+    "chain_name": "Transport"
+  },
+  "operation": "index-evidence",
+  "fields": {
+    "chunk_id": "intro",
+    "source_id": "atlas",
+    "content": "A joins B"
+  },
+  "check": "revision",
+  "expected": 2
+}
