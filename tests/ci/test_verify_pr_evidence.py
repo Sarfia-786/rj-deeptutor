@@ -42,6 +42,13 @@ def test_pr_body_rejects_closes_master_tracker_and_unchecked_items() -> None:
     assert any("unchecked checklist" in e for e in errs)
 
 
+def test_pr_body_preserves_saas_and_split_trackers() -> None:
+    for number in (116, 117):
+        reference = f"Resolves #{number}"
+        errors = validate_pr_body(VALID_PR_BODY.replace("Part of #28", reference))
+        assert any(reference in error for error in errors)
+
+
 def test_pr_body_rejects_missing_negative_proof() -> None:
     bad = """
 ## Issue and scope

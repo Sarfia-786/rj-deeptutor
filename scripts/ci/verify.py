@@ -11,6 +11,7 @@ from xml.etree import ElementTree
 
 REQUIRED = {
     "policy",
+    "r42",
     "security",
     "lint",
     "hygiene",
@@ -53,6 +54,10 @@ SUITES = {
         "tests.cli.test_docs_contract",
         "tests.test_release_workflow_guards",
         "tests.test_ci_verification",
+        "tests.ci.test_r42_routes",
+        "tests.ci.test_r42_auth_guard",
+        "tests.ci.test_r42_storage",
+        "tests.ci.test_verify_pr_evidence",
     ),
     "integrations": (
         "tests.services.rag.test_lightrag_native_smoke",

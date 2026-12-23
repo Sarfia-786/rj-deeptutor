@@ -79,6 +79,7 @@ if __name__ == "__main__":
             "deeptutor_cli/**/*.py",
             "deeptutor/*.py",
             "deeptutor_cli/*.py",
+            "core/*.py",
             ":(exclude)deeptutor/learning/tests/**",
         ],
         text=True,

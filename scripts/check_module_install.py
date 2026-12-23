@@ -21,6 +21,9 @@ def main():
         action="store_true",
         help="Also check Parsing, Research and Calendar isolation",
     )
+    parser.add_argument(
+        "--server", action="store_true", help="Install the server wheel and check R42 imports"
+    )
     args = parser.parse_args()
     wheelhouse = args.wheelhouse.resolve()
     with tempfile.TemporaryDirectory(prefix="deeptutor-module-check-") as directory:
@@ -133,6 +136,12 @@ assert Document(root / "core.docx").paragraphs[0].text == "Core document creatio
 assert load_workbook(root / "core.xlsx").active["A1"].value == "Core spreadsheet creation"
 """,
             )
+        if args.server:
+            server = list(wheelhouse.glob("deeptutor_server-*-py3-none-any.whl"))
+            if len(server) != 1:
+                raise ValueError("Expected one server wheel")
+            run("-m", "pip", "install", server[0])
+            run("-I", ROOT / "scripts/ci/r42_wheel.py")
         run("-m", "pip", "check")
         print("Core/Solve install, run, replay, uninstall, retained data, reinstall: OK")
 

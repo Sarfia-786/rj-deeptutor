@@ -98,6 +98,11 @@ class PyMuPDF4LLMParser:
 
         images_dir = workdir / "images"
         kwargs: dict[str, object] = {"show_progress": False}
+        # Reflowable books have a native text layer. The layout OCR backend
+        # calls Page.show_pdf_page, which can only modify a PDF document.
+        # Keep native layout and image extraction for books and OCR for PDFs.
+        if source_path.suffix.lower() in {".epub", ".mobi", ".fb2"}:
+            kwargs["use_ocr"] = False
         if config.write_images:
             images_dir.mkdir(parents=True, exist_ok=True)
             kwargs.update(
