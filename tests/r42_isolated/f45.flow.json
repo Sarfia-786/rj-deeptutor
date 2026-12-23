@@ -1,0 +1,14 @@
+{
+  "create": {
+    "store_name": "Time"
+  },
+  "operation": "ingest-fact",
+  "fields": {
+    "subject": "A",
+    "predicate": "is",
+    "object_value": "ready",
+    "doc_mtime": 1
+  },
+  "check": "fallback_used",
+  "expected": true
+}
