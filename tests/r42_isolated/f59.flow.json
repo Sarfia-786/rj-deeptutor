@@ -1,0 +1,21 @@
+{
+  "create": {
+    "graph_name": "Edition",
+    "base_nodes": [
+      "A",
+      "B"
+    ],
+    "max_delta_layers": 1
+  },
+  "operation": "clone-branch",
+  "fields": {
+    "branch_name": "lab",
+    "delta_ops": [
+      {
+        "key": "C"
+      }
+    ]
+  },
+  "check": "delta_count",
+  "expected": 1
+}

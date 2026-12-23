@@ -2,6 +2,10 @@
 # Use the same production build for the reader audit and the authenticated flow.
 set -euo pipefail
 cd "$(dirname "$0")/../.."
+# Keep the existing disabled-catalog assertions in a separate process and database.
+if [[ "${1:-}" == accounts ]]; then
+  bash scripts/ci/browser.sh domains
+fi
 run_dir=$(mktemp -d)
 api_pid="" web_pid=""
 cleanup() {
@@ -32,16 +36,37 @@ case "${1:-}" in
     python -m uvicorn deeptutor.api.main:app --host 127.0.0.1 --port "$BACKEND_PORT" >"$run_dir/api.log" 2>&1 &
     api_pid=$!
     ;;
-  accounts)
+  accounts|domains)
     export AUTH_ENABLED=true DEEPTUTOR_AUTH_ENABLED=true NEXT_PUBLIC_AUTH_ENABLED=true AUTH_COOKIE_SECURE=false
     export DEEPTUTOR_STRIPE_APP_URL="$WEB_BASE_URL"
     export DEEPTUTOR_STRIPE_TEAM_PRICE_ID=fixture_team DEEPTUTOR_STRIPE_PRO_PRICE_ID=fixture_pro
     DEEPTUTOR_STRIPE_WEBHOOK_SECRET=$(openssl rand -hex 32)
     export DEEPTUTOR_STRIPE_WEBHOOK_SECRET
+    unset R42_ENABLED_FEATURES
+    if [[ "$1" == domains ]]; then
+      R42_ENABLED_FEATURES=$(python - <<'PYTHON'
+from pathlib import Path
+from core.r42_features import FEATURES
+
+installed = {p.stem for p in Path("deeptutor/api/r42_domain").glob("f??.py")}
+fixtures = {p.name.split(".")[0] for p in Path("tests/r42_isolated").glob("f??.flow.json")}
+if installed != fixtures or not installed:
+    raise SystemExit(f"Missing R42 scenario or domain: {installed ^ fixtures}")
+ids = ["R42-" + name.upper() for name in sorted(installed)]
+if set(ids) - FEATURES.keys():
+    raise SystemExit("Unexpected R42 domain")
+print(",".join(ids))
+PYTHON
+)
+      export R42_ENABLED_FEATURES R42_PROD_DB_PATH="$run_dir/r42.sqlite" R42_AUTH_DB_PATH="$run_dir/r42-auth.sqlite"
+      R42_EVENT_SIGNING_SECRET=$(openssl rand -hex 32)
+      R42_AUTH_SECRET=$(openssl rand -hex 32)
+      export R42_EVENT_SIGNING_SECRET R42_AUTH_SECRET
+    fi
     python scripts/ci/serve_fixture.py >"$run_dir/api.log" 2>&1 &
     api_pid=$!
     ;;
-  *) echo "Choose audit or accounts" >&2; exit 2 ;;
+  *) echo "Choose audit, accounts or domains" >&2; exit 2 ;;
 esac
 node web/.next/standalone/server.js >"$run_dir/web.log" 2>&1 &
 web_pid=$!
@@ -59,7 +84,9 @@ if [[ "${ready:-false}" != true ]]; then
   exit 1
 fi
 cd web
-if [[ "$1" == accounts ]]; then
+if [[ "$1" == domains ]]; then
+  node scripts/ci-r42.mjs
+elif [[ "$1" == accounts ]]; then
   node scripts/ci-accounts.mjs
 else
   export PLAYWRIGHT_JSON_OUTPUT_FILE="$run_dir/results.json"

@@ -57,7 +57,7 @@ def test_all_eighty_schemas_and_restart(tmp_path):
     repo = repository(path)
     assert repo.create(**CREATE)[1] is False
     with repo.transaction("school") as conn:
-        assert conn.execute("SELECT count(*) FROM r42_schema").fetchone()[0] == 18
+        assert conn.execute("SELECT count(*) FROM r42_schema").fetchone()[0] == 19
         assert conn.execute("SELECT count(*) FROM r42_outbox_events").fetchone()[0] == 80
     with repo.transaction("school", write=True) as conn:
         conn.execute("UPDATE r42_schema SET digest='invalid'")
@@ -202,16 +202,16 @@ def test_migrations_fail_closed_and_roll_back_partial_schema(monkeypatch, tmp_pa
     with pytest.raises(RuntimeError, match="Incomplete R42"):
         monkeypatch.setattr(db, "MIGRATIONS_DIR", tmp_path)
         repository(tmp_path / "missing.db")
-    for n in range(1, 19):
+    for n in range(1, 20):
         (tmp_path / f"step_{n:04d}_tables.sql").write_text(f"CREATE TABLE t{n} (id TEXT);")
-    last = tmp_path / "step_0018_tables.sql"
+    last = tmp_path / "step_0019_tables.sql"
     last.write_text("CREATE TABLE unfinished (id")
     path = tmp_path / "interrupted.db"
     with pytest.raises(RuntimeError, match="Incomplete SQL"):
         repository(path)
     with sqlite3.connect(path) as read:
         assert read.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall() == []
-    last.rename(tmp_path / "step_0019_tables.sql")
+    last.rename(tmp_path / "step_0020_tables.sql")
     with pytest.raises(RuntimeError, match="Unexpected migration sequence"):
         repository(path)
 

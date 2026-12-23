@@ -39,7 +39,7 @@ def sqlite_connection(path: str) -> sqlite3.Connection:
 
 def _scripts() -> Iterator[tuple[str, str]]:
     files = sorted(MIGRATIONS_DIR.glob("*.sql"))
-    if len(files) < 18:
+    if len(files) < 19:
         raise RuntimeError("Incomplete R42 migration set")
     for number, script in enumerate(files, 1):
         if not script.name.split("_")[1] == f"{number:04d}":
@@ -140,6 +140,7 @@ def migrate_postgres(dsn: str, role: str) -> None:
             elif table.endswith("_usage_ledger") or table in {
                 "r42_outbox_events",
                 "r42_idempotency_keys",
+                "r42_operation_receipts",
             }:
                 pass
             else:
