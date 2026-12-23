@@ -1,11 +1,12 @@
 "use client";
 
+import { FeatureForm, type Contracts } from "./FeatureForm";
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { apiFetch, apiUrl } from "@/shared/api/client";
 
-type Feature = { id: string; path: string; batch: number; actions: string[] };
+type Feature = { id: string; path: string; batch: number; actions: string[]; forms?: boolean; views?: string[] };
 type Item = { resource_id: string; status: string; version: number };
 
 async function request(path: string, signal: AbortSignal, options: RequestInit = {}) {
@@ -19,10 +20,16 @@ async function request(path: string, signal: AbortSignal, options: RequestInit =
   return res.status === 204 ? null : res.json();
 }
 
+function contracts(data: unknown): Contracts {
+  if (!data || typeof data !== "object") throw new Error("Invalid contract");
+  return data as Contracts;
+}
+
 function useRecords<T>(path: string, revision: number, decode: (data: unknown) => T): { data?: T; error?: string } {
   const [state, setState] = useState<{ source: string; data?: T; error?: string }>();
   const source = path + "#" + revision;
   useEffect(() => {
+    if (!path) return;
     const controller = new AbortController();
     request(path, controller.signal)
       .then((data) => {
@@ -42,6 +49,7 @@ function catalog(data: unknown): Feature[] {
     !/^R42-F\d\d$/.test(f.id) || !/^\/api\/v2\/rj_deeptutor\/[a-z0-9-]+$/.test(f.path)
     || !Array.isArray(f.actions) || f.actions.some((a: unknown) =>
       typeof a !== "string" || !/^[a-z][a-z0-9-]*$/.test(a))
+    || (f.forms && (!Array.isArray(f.views) || f.views.some(name => !/^[a-z][a-z0-9-]*$/.test(name))))
     || f.batch !== Math.ceil(Number(f.id.slice(-2)) / 5)
   )) throw new Error("Invalid catalog");
   return features;
@@ -91,6 +99,8 @@ function Collection({ feature }: { feature: Feature }) {
   const active = useRef<AbortController | null>(null);
   useEffect(() => () => active.current?.abort(), []);
   const state = useRecords(feature.path, revision, items);
+  const forms = useRecords(feature.forms ? feature.path + "/contract" : "", revision, contracts);
+  const schema = forms.data?.[action || (editing ? "update" : "create")];
   function reset() {
     setEditing(null);
     setAction("");
@@ -99,6 +109,24 @@ function Collection({ feature }: { feature: Feature }) {
     setFailure("");
     setKey("");
     setRevision((current) => current + 1);
+  }
+  async function showView(row: Item, view: string) {
+    if (pending || active.current) return;
+    const controller = new AbortController();
+    active.current = controller;
+    setPending(true);
+    setFailure("");
+    setResult("");
+    try {
+      const path = feature.path + "/" + encodeURIComponent(row.resource_id) + "/" + view;
+      const data = await request(path, controller.signal);
+      if (!controller.signal.aborted) setResult(JSON.stringify(data, null, 2));
+    } catch (error) {
+      if (!controller.signal.aborted) setFailure((error as Error).message);
+    } finally {
+      active.current = null;
+      setPending(false);
+    }
   }
   async function save(remove?: Item) {
     if (pending || active.current) return;
@@ -112,11 +140,11 @@ function Collection({ feature }: { feature: Feature }) {
     try {
       let body;
       if (!remove) {
-        const data = JSON.parse(fields);
+        const data = JSON.parse(fields || "{}");
         if (!data || Array.isArray(data) || typeof data !== "object" ||
             ["actor_id","tenant_id","roles","resource_id","expected_version"].some((k) => k in data))
           throw new Error("400");
-        body = JSON.stringify(editing && !action ? { ...data, expected_version: editing.version } : data);
+        body = JSON.stringify(editing && (!action || feature.forms) ? { ...data, expected_version: editing.version } : data);
       }
       const invoke = !remove && editing && action;
       const id = (!remove && key) || crypto.randomUUID();
@@ -156,11 +184,16 @@ function Collection({ feature }: { feature: Feature }) {
                 <option key={name} value={name}>{name.replaceAll("-", " ")}</option>)}
             </select>
           </>}
+          {feature.forms ? forms.error ? <Failure code={forms.error} retry={reset} /> : schema ?
+            <fieldset disabled={pending}><FeatureForm key={action} schema={schema} value={fields} copy={copy}
+              onChange={next => { setFields(next); setKey(""); setFailure(""); }} /></fieldset>
+            : <p role="status">{copy("Loading fields…", "正在加载字段…")}</p> : <>
           <label htmlFor="r42-fields">{copy("Fields for this feature (JSON object)", "功能字段（JSON 对象）")}</label>
           <textarea id="r42-fields" className={input} rows={5} required disabled={pending}
             value={fields} onChange={(event) => {setFields(event.target.value); setKey("");}} />
+          </>}
           <div className="flex flex-wrap gap-2">
-            <button className={button} disabled={pending || !fields.trim()}>{action ? copy("Run operation", "执行操作") : editing ?
+            <button className={button} disabled={pending || (feature.forms ? !schema : !fields.trim())}>{action ? copy("Run operation", "执行操作") : editing ?
               copy("Save changes", "保存更改") : copy("Create record", "新建记录")}</button>
             <button className={button} type="button" disabled={pending} onClick={reset}>
               {editing ? copy("Cancel", "取消") : copy("Reload", "重新加载")}
@@ -178,6 +211,10 @@ function Collection({ feature }: { feature: Feature }) {
           <button className={button} disabled={pending} onClick={() => {
             setEditing(row); setAction(""); setResult(""); setFields(""); setKey(""); setFailure("");
           }}>{copy("Edit or run", "编辑或执行")}</button>
+          {feature.views?.map(view => (
+            <button key={view} className={button} disabled={pending || !!editing}
+              onClick={() => void showView(row, view)}>{copy("View ", "查看")}{view.replaceAll("-", " ")}</button>
+          ))}
           <button className={button} disabled={pending || !!editing} onClick={() => void save(row)}>{copy("Delete", "删除")}</button>
         </div>)}
       </>}
